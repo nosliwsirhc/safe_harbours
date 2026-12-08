@@ -39,7 +39,7 @@ one-off conversion scripts were removed in December 2026.
 
 - **Astro 7** with **`@astrojs/cloudflare` 14** (a Worker plus static assets).
 - **Cloudflare D1** (binding `DB`, database `safeharbours-jobs`) for content,
-  settings, redirects and job postings; **R2** (binding `MEDIA`) for images
+  settings and redirects; **R2** (binding `MEDIA`) for images
   editors upload.
 - **Lexical** for the rich-text boxes in the editing console; **xss** to clean
   what editors save; **jose** to check Cloudflare Access sign-in tokens.
@@ -86,7 +86,7 @@ request (and then cached at the edge, §7).
    header, footer, tags and the consent banner. Its `name` prop selects the
    `_mirror/<name>.meta.json` settings.
 
-Exceptions: `careers.astro` (captured markup plus the live job board),
+Exceptions: `careers.astro` (captured markup plus a fixed "Current Openings" block),
 `resources.astro` and `resources/[slug].astro` (articles from the `articles`
 table), and `[...slug].astro` (campaign pages from the `pages` table).
 
@@ -294,20 +294,16 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 - `web/package.json` pins `wrangler` to the version `@cloudflare/vite-plugin`
   uses; bump the two together.
 
-## 10. Careers / jobs board
+## 10. Careers
 
-`/careers` is **SSR** (`prerender = false`): it reads open postings from the D1
-database (`safeharbours-jobs`, bound via `web/wrangler.jsonc`) and renders the live
-openings into the old job-widget slot, plus per-posting detail pages at
-`/careers/[postingId]` with `JobPosting` structured data. Reads are graceful — any D1
-error falls back to a "no openings" state, so the page never 500s. The site only ever
-*reads* the `postings` table and has no SharePoint credentials. (The same database
-also holds the editing console's tables, which the site does write.)
+`/careers` is the captured marketing markup with a fixed "Current Openings"
+block (`components/CareersOpenings.astro`) that asks people to email a résumé.
 
-The data is produced by the **`jobs-sync`** worker (`../jobs-sync/`), which projects the
-HR SharePoint Job Postings lists into that D1 (override resolution + publish gate +
-sanitize), refreshed by a Power Automate webhook and a 6h cron. See
-`../jobs-sync/README.md`.
+The site used to show a job board copied from SharePoint lists by a separate
+Worker (`jobs-sync/`). Those lists are gone, and the Worker, its deploy workflow
+and the board's pages were removed in December 2026. Job pages written in the
+editing console, each with an application form, replace it: see
+`../docs/plans/wordpress-migration.md`.
 
 ## 11. Gotchas
 

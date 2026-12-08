@@ -17,10 +17,11 @@ command (`npm test`, `npm run build`).
 
 | Part | Owns | May use |
 |---|---|---|
-| `web/` | The public pages, the editing console (`/admin`), the form endpoints. Database tables `content_blocks`, `articles`, `pages`, `redirects`, `settings`; the `MEDIA` storage bucket. | Reads `postings` for the careers board. Never writes it. |
-| `jobs-sync/` | The `postings` and `sync_meta` tables, filled from SharePoint. | Nothing in `web/`. |
+| `web/` | The public pages, the editing console (`/admin`), the form endpoints. Database tables `content_blocks`, `articles`, `pages`, `redirects`, `settings`; the `MEDIA` storage bucket. | Nothing else. |
 
-Both share one D1 database (`safeharbours-jobs`). There is one program per folder;
+There is one program and one D1 database (`safeharbours-jobs`; the name dates
+from a retired job board, whose unused `postings` and `sync_meta` tables may
+still be in it);
 do not add another service without the owner's word.
 
 Inside `web/src`: `pages/` reads the request and answers; `lib/` holds the business
@@ -29,14 +30,14 @@ from `pages/` or `components/`.
 
 ## Rules
 
-- **Never push to `main`.** A push that touches `web/` or `jobs-sync/` deploys (when deploys are on). Work on a branch
+- **Never push to `main`.** A push that touches `web/` deploys (when deploys are on). Work on a branch
   cut from `origin/main`, open one pull request, and merge only on the owner's word.
 - **This is not a release-batch project.** There is no `candidate` branch. Build
   once at the end of the work, through `~/.agents/bin/heavy-run`.
 - **Database structure changes need the owner's sign-off first**: any change to
   a table, column, index, constraint or anything else the machine-wide rule
-  lists. Table definitions live in `web/db/*-schema.sql` and
-  `jobs-sync/schema.sql` and are applied by hand, never by a deploy.
+  lists. Table definitions live in `web/db/*-schema.sql` and are applied by hand,
+  never by a deploy.
 - **`web/db/seed-remote.sh` deletes content** (every section of each seeded page,
   and every article) before inserting the seed set. Use `--local`. Never run it
   with `--remote` without the owner's word.

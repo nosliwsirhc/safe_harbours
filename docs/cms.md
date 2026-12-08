@@ -3,7 +3,7 @@
 A self-hosted editing console that lets non-technical staff run the site — edit
 pages, launch campaign landing pages, manage redirects, configure analytics /
 marketing pixels, and set per-form conversions — **without WordPress, without a
-third-party CMS, and without a redeploy.** It reuses the careers→D1→SSR pattern
+third-party CMS, and without a redeploy.** It uses the D1→SSR pattern
 already in the repo.
 
 > **Marketing/editor docs:** see [`marketing-guide.md`](marketing-guide.md)

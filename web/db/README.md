@@ -1,7 +1,7 @@
 # CMS content & database (D1)
 
-The site's editable content lives in **Cloudflare D1** — the same database the
-careers board uses (binding `DB`, database `safeharbours-jobs`). The public
+The site's editable content lives in **Cloudflare D1** (binding `DB`, database
+`safeharbours-jobs`; the name dates from a retired job board). The public
 pages **read** these tables on each render; only the editing console (`/admin` and
 its `/api/admin/*` endpoints) **writes** them.
 
@@ -16,8 +16,9 @@ its `/api/admin/*` endpoints) **writes** them.
 | `redirects`      | Old address → new address.                                           | `content-schema.sql`, `redirects-schema.sql` |
 
 (`pages` and `redirects` are defined in two files; both use `CREATE TABLE IF NOT
-EXISTS`, so applying either is safe. The job board's `postings` and `sync_meta` tables belong to
-`../../jobs-sync/schema.sql`.)
+EXISTS`, so applying either is safe. A deployed database may also still hold
+`postings` and `sync_meta`, left by the retired SharePoint job sync. Nothing
+reads them. Dropping them is a structure change and needs the owner's sign-off.)
 
 **Draft / published model:** each section, article and campaign page exists as a
 `published` row (live) and optionally a `draft` row (in-progress edit in the
