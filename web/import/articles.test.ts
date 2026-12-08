@@ -95,9 +95,19 @@ describe('the article text', () => {
   });
 
   it('finds links in any shape WordPress writes them', () => {
-    for (const html of ['<p><a title="a > b" href="https://www.safeharbours.ca/x/">t</a></p>', '<p><a class="btn"href="https://www.safeharbours.ca/x/">t</a></p>', '<p><a href=https://www.safeharbours.ca/x/>t</a></p>']) {
+    for (const html of [
+      '<p><a title="a > b" href="https://www.safeharbours.ca/x/">t</a></p>',
+      '<p><a class="btn"href="https://www.safeharbours.ca/x/">t</a></p>',
+      '<p><a href=https://www.safeharbours.ca/x/>t</a></p>',
+      '<p><a target="_blank" href="https://www.safeharbours.ca/x/">t</a></p>',
+      '<p><a rel="noopener noreferrer" target="_blank" href="https://www.safeharbours.ca/x/">t</a></p>',
+    ]) {
       expect(cleanBody(html).html, html).toContain('href="/x"');
     }
+    // A value holding the text ' href=' is not taken for the link's address.
+    const tricky = cleanBody('<p><a rel="x href=" href="https://www.safeharbours.ca/x/">t</a></p>').html;
+    expect(tricky).toContain('href="/x"');
+    expect(tricky).not.toContain('safeharbours.ca');
   });
 
   it('removes scripts and dangerous links, as the editor does', () => {

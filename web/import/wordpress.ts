@@ -16,7 +16,7 @@
 // changes in the console only after that last run.
 //
 // See docs/plans/wordpress-migration.md, web/db/README.md and import/articles.ts.
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MAX_STATEMENT, PICTURE_TYPES, draftSql, isImportableSlug, plainText, toDrafts, uploadPlace, type WpPost } from './articles.ts';
@@ -42,10 +42,12 @@ async function getList(path: string): Promise<unknown[]> {
   if (!res.ok) throw new Error(`${path}: the WordPress site answered ${res.status}`);
   const data: unknown = await res.json();
   if (!Array.isArray(data)) throw new Error(`${path}: WordPress did not answer with a list`);
-  // WordPress says how many pages the list has. Without that, a full first page may mean there is more.
-  const header = res.headers.get('x-wp-totalpages');
-  const pages = header === null ? (data.length >= PER_PAGE ? Number.NaN : 1) : Number(header);
-  if (!(pages <= 1)) throw new Error(`${path}: WordPress may have more than one page of results; this import reads only the first. Nothing was written.`);
+  // WordPress says how many pages the list has. Without a plain number there, a
+  // full first page may mean there is more; a count of 0 must come with no items.
+  const header = res.headers.get('x-wp-totalpages')?.trim();
+  const pages = header === undefined || header === '' ? (data.length >= PER_PAGE ? Number.NaN : 1) : /^\d+$/.test(header) ? Number(header) : Number.NaN;
+  const complete = pages === 1 || (pages === 0 && data.length === 0);
+  if (!complete) throw new Error(`${path}: WordPress may have more than one page of results; this import reads only the first. Nothing was written.`);
   return data as unknown[];
 }
 
@@ -111,7 +113,15 @@ async function main(): Promise<void> {
   // A link to this site is fine when the site has a file, or a page file, for it.
   const isServed = (path: string) => {
     if (path === '/') return true;
-    if (path.startsWith('/assets/')) return existsSync(resolve(WEB, `public${decodeURI(path)}`));
+    if (path.startsWith('/assets/')) {
+      let file: string;
+      try {
+        file = resolve(WEB, `public${decodeURI(path)}`);
+      } catch {
+        return false; // a stray "%": not a file here
+      }
+      return statSync(file, { throwIfNoEntry: false })?.isFile() ?? false;
+    }
     return existsSync(resolve(WEB, `src/pages${path}.astro`)) || existsSync(resolve(WEB, `src/pages${path}/index.astro`));
   };
   const { drafts, warnings } = toDrafts(posts, names, heroByMedia, isServed);

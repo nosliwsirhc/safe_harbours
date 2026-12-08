@@ -104,10 +104,11 @@ export interface CleanedBody {
  *      that repeats the title is dropped (the page already shows the title), any
  *      other becomes a section heading (h2); a call-out box becomes its heading,
  *      its text, and its links as a paragraph;
- *   2. the cleaner runs. Its output is regular: every link is `<a href="…">` with
- *      the value double-quoted and `"`, `<` and `>` escaped, and text holds no
- *      raw `<`. So a link can now be found without being fooled by odd quoting,
- *      unquoted values or tag-like text in other attributes;
+ *   2. the cleaner runs. Its output is regular: a link tag holds only `href`,
+ *      `target` and `rel`, in any order, each value double-quoted with `"`, `<`
+ *      and `>` escaped, and text holds no raw `<`. So a link can now be found,
+ *      one attribute at a time, without being fooled by odd quoting, unquoted
+ *      values or tag-like text in other attributes;
  *   3. each link's address goes through `siteLink`;
  *   4. the cleaner runs again, last, as it does on every save in the editor.
  */
@@ -138,10 +139,12 @@ export function cleanBody(html: string, title = '', articleSlugs: ReadonlySet<st
   // Link addresses, in the cleaner's regular output (see above). The value is
   // decoded as an attribute and escaped again as one.
   const siteLinks = new Set<string>();
-  const relinked = sanitizeRich(reshaped).replace(/<a href="([^"]*)"/g, (_m, value: string) => {
+  // Step over the attributes before `href` one whole attribute at a time, so a
+  // value holding the text ` href=` (escaped as `href=&quot;`) can't be taken for one.
+  const relinked = sanitizeRich(reshaped).replace(/<a((?: [a-z]+(?:="[^"]*")?)*?) href="([^"]*)"/g, (_m, before: string, value: string) => {
     const link = siteLink(decodeHTMLAttribute(value), articleSlugs);
     if (link.startsWith('/') && !link.startsWith('//')) siteLinks.add(link.split(/[?#]/)[0]);
-    return `<a href="${escapeAttribute(link)}"`;
+    return `<a${before} href="${escapeAttribute(link)}"`;
   });
 
   return { html: sanitizeRich(relinked).trim(), warnings, siteLinks: [...siteLinks] };
