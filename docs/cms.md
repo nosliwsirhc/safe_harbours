@@ -26,8 +26,10 @@ already in the repo.
 Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
 site reads `published`; **Publish** copies draft→published and flushes the edge
 cache. The editor previews the draft via `?preview=1` (authed-only).
-Redirects and settings have no draft: a change there takes effect as soon as it
-is saved.
+Redirects and settings have no draft: a change there is live once saved, but
+visitors can see the old value for up to a minute (a settings save does not
+flush cached pages, and each running copy of the Worker keeps its list of
+redirects for 60 seconds).
 
 ## Storage (one D1 database, binding `DB` = `safeharbours-jobs`, + R2 `MEDIA`)
 
@@ -45,7 +47,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 
 | Piece | File(s) |
 |---|---|
-| D1 reads and writes. Reads for the public pages never fail a page (they return nothing on an error); reads that feed a save, a publish or an editor report failure; writes throw and the endpoint answers with an error | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
+| D1 reads and writes. Reads for the public pages never fail a page (they return nothing on an error); reads that feed a save, a publish or the page, campaign-page and article editors report failure; writes throw and the endpoint answers with an error. Not yet true of: the Settings page and the admin list pages, which read leniently (issue #58), and deleting an article, a campaign page or a redirect, which swallows a database error and answers as if it worked | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
 | Section types: the one list (fields, starting values, save-time cleaning) | `lib/blocks.ts` (tests: `lib/blocks.test.ts`) |
 | Editable-pages registry | `lib/pages.ts` |
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |

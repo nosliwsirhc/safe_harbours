@@ -252,8 +252,9 @@ cp .dev.vars.example .dev.vars   # set ADMIN_TOKEN to anything
 db/seed-remote.sh --local        # local database only; deletes local drafts
 npm run dev                      # http://localhost:4321, admin at /admin
 ```
-Started without a terminal (from a script or an agent), `astro dev` keeps running
-in the background; stop it with `npx astro dev stop`.
+Started by a coding agent, `astro dev` detaches and keeps running in the
+background; a script can ask for the same with `astro dev --background`. Stop it
+with `npx astro dev stop`.
 
 ### Checks
 ```bash
@@ -264,7 +265,8 @@ npx wrangler deploy --config dist/server/wrangler.json --dry-run   # bundles, up
 ```
 
 ### Deploy
-A push to `main` runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
+A push to `main` that changes anything under `web/` (or the workflow file itself)
+runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 `npm run build`, `npx wrangler deploy --config dist/server/wrangler.json`.
 
 - **Currently off.** The `CLOUDFLARE_API_TOKEN` secret in GitHub is invalid, so
