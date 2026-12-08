@@ -1,6 +1,6 @@
 # Safe Harbours — web app architecture
 
-The Safe Harbours website: an [Astro 6](https://astro.build) app deployed as a
+The Safe Harbours website: an [Astro 7](https://astro.build) app deployed as a
 **Cloudflare Worker**. This document explains how the whole thing is wired up so
 a future maintainer can work on it confidently.
 
@@ -55,7 +55,7 @@ What's componentized vs still a mirrored blob, today:
 
 ## 2. Tech stack
 
-- **Astro 6** with the **`@astrojs/cloudflare`** adapter (output: a Worker +
+- **Astro 7** with the **`@astrojs/cloudflare`** adapter (output: a Worker +
   static assets served via the `ASSETS` binding).
 - **No UI framework** — plain `.astro` components, HTML, and a little vanilla JS.
 - **Tailwind/CSS:** none of that — styling is the captured WordPress theme CSS

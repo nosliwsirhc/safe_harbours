@@ -1,7 +1,7 @@
 # Safe Harbours
 
 Website for **Safe Harbours Family Treatment Homes**, an Ontario treatment foster
-care agency — migrated from WordPress to [Astro 6](https://astro.build) and hosted
+care agency — migrated from WordPress to [Astro 7](https://astro.build) and hosted
 on **Cloudflare Workers**. Live at **https://www.safeharbours.ca**.
 
 The app lives in [`web/`](./web). It's a mostly-static, prerendered site with two
