@@ -1,3 +1,5 @@
+> **Archived, 8 December 2026.** This plan was carried out and then overtaken: pages are now built from sections stored in the database (see `docs/cms.md`). Kept for history; do not follow it as instructions. Start from the [README](../../README.md).
+
 # Componentization refactor — plan for review
 
 **Status:** proposal (no code changed yet)

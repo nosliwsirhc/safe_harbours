@@ -1,0 +1,15 @@
+# CodeRabbit settings. Schema: https://docs.coderabbit.ai/reference/yaml-template
+language: en-US
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  auto_review:
+    enabled: true
+    # Each reviewed file costs $0.25, so CodeRabbit reviews a change once, when
+    # its pull request opens. Later pushes to the same pull request are not
+    # reviewed again (the owner's review policy, 2026-11-24).
+    auto_incremental_review: false
+    drafts: false
+    ignore_usernames:
+      - "dependabot[bot]"
+      - "dependabot"

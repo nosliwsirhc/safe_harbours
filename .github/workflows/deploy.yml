@@ -1,8 +1,8 @@
 name: Deploy to Cloudflare Workers
 
-# Auto-deploy on every push to the default branch. Builds the Astro app in
-# web/ and deploys it to Cloudflare Workers (static assets + the contact-form
-# route) via wrangler, using the config the @astrojs/cloudflare adapter emits
+# Deploys on a push to the default branch that changes web/. Builds the Astro
+# app in web/ and deploys it to Cloudflare Workers (the Worker plus its static
+# assets) via wrangler, using the config the @astrojs/cloudflare adapter emits
 # at dist/server/wrangler.json.
 #
 # Runtime secrets live on the Worker and persist across deploys. They are Safe
@@ -41,9 +41,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      # --ignore-scripts skips sharp's native postinstall (sharp is pulled in
-      # transitively by astro/@astrojs/cloudflare; it fails to build here and the
-      # build doesn't need it — images are served as-is via passthroughImageService).
+      # --ignore-scripts: the build works without running any package's install
+      # step (the tools that have one ship their binaries as platform packages).
       - name: Install dependencies
         working-directory: web
         run: npm ci --ignore-scripts

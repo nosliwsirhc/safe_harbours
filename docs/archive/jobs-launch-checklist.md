@@ -1,3 +1,5 @@
+> **Archived, 8 December 2026.** A launch checklist for the careers board; how much of it was completed is not recorded. Kept for history; do not follow it as instructions. Start from the [README](../../README.md).
+
 # Careers / jobs board — launch checklist
 
 Everything is **built and deployed**. The careers page is live and shows a graceful

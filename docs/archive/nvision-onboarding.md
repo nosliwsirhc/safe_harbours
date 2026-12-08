@@ -1,3 +1,5 @@
+> **Archived, 8 December 2026.** Superseded by `docs/marketing-guide.md`. Kept for history; do not follow it as instructions. Start from the [README](../../README.md).
+
 # Safe Harbours CMS — guide for the content team (nvision)
 
 The Safe Harbours website has a built-in CMS. You can edit every page and

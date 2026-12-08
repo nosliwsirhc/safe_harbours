@@ -4,7 +4,8 @@
 # avoid a doubled Cache-Control header.
 #
 # Uploaded media never changes (stable filenames) → cache hard for a year.
-# Theme CSS/JS can change on a re-mirror → cache a day.
+# Theme CSS/JS, forms.js and a11y-overrides.css can change with a deploy → cache a
+# day. (The last two are requested with a ?v=<hash>, so a change shows at once.)
 # Astro's own bundles (/_astro/*) are content-hashed → immutable for a year
 # (Cloudflare otherwise serves them max-age=0, must-revalidate).
 
@@ -20,7 +21,7 @@
   Cache-Control: public, max-age=86400
 /assets/includes/*
   Cache-Control: public, max-age=86400
-/assets/forms-bridge.js
+/assets/forms.js
   Cache-Control: public, max-age=86400
 /assets/a11y-overrides.css
   Cache-Control: public, max-age=86400

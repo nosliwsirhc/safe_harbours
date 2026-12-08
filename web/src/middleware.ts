@@ -15,9 +15,9 @@ import { lookupRedirect } from './lib/redirects';
 //     stored (so nothing per-user is ever cached).
 //   - /admin and /api are never cached and are marked `private, no-store`.
 //   - /media manages its own (immutable) caching in its route.
-//   - The Cache API is per-data-centre, so a published edit goes live within the
-//     short s-maxage window in each colo that has a cached copy. Bump EDGE_TTL
-//     down for fresher publishes, or add a cache purge on publish for instant.
+//   - The Cache API is per-data-centre. Publishing flushes the affected paths
+//     (lib/cache.ts); without the optional global purge, a data centre that
+//     still holds a copy serves it for at most EDGE_TTL.
 const EDGE_TTL = 60; // seconds a rendered page stays cached in a data centre
 
 // Match the /admin and /api route trees on segment boundaries, so an unrelated

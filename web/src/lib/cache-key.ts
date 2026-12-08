@@ -11,8 +11,7 @@
 // page varies its HTML by query string (?preview bypasses the cache entirely), and
 // anything kept here would NOT be matched by flushPublicPages(), which deletes the
 // bare path. If a feature ever needs a param in the key, add it here AND teach the
-// flush to include it — never one side alone. (A/B variance rides a cookie in the
-// key, set by the middleware, not a query param, precisely to avoid this.)
+// flush to include it — never one side alone.
 export const CACHE_KEY_ALLOWED_PARAMS: readonly string[] = [];
 
 /** The allowlisted query suffix ('' when nothing is allowlisted/present), sorted for a stable key. */

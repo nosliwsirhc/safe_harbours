@@ -2,7 +2,7 @@
 
 > Safe Harbours (Safe Harbours Family Treatment Homes) is an Ontario treatment foster care agency based in Hamilton. We recruit, train, and support foster parents — with on-call support, a dedicated case management team, and a staff-supported model (Child and Youth Workers and a child psychologist) for children with complex needs.
 
-Contact: phone 647-493-9207 · email info@safeharbours.ca · 517 Upper Sherman Ave., 1st Floor, Hamilton, Ontario, L8V 3L7. Serving Ontario, Canada.
+Contact: phone 905-294-2137 · email info@safeharbours.ca · 517 Upper Sherman Ave., 1st Floor, Hamilton, Ontario, L8V 3L7. Serving Ontario, Canada.
 
 ## Main pages
 
@@ -35,4 +35,4 @@ Contact: phone 647-493-9207 · email info@safeharbours.ca · 517 Upper Sherman A
 
 - [Privacy Policy](https://www.safeharbours.ca/privacy-policy)
 - [Terms & Conditions](https://www.safeharbours.ca/terms-conditions)
-- [Sitemap](https://www.safeharbours.ca/sitemap-index.xml)
+- [Sitemap](https://www.safeharbours.ca/sitemap.xml)

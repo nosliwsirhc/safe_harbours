@@ -1,3 +1,5 @@
+> **Archived, 8 December 2026.** Describes the site as live on Cloudflare. It is not: the live domain is still WordPress on WP Engine. Kept for history; do not follow it as instructions. Start from the [README](../../README.md).
+
 # Safe Harbours — deployment & DNS overview
 
 A vendor-facing map of where the site lives and how it ships. No credentials or

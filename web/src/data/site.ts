@@ -1,5 +1,5 @@
-// Central site data: nav, contact details, org facts.
-// Mirrors the real Safe Harbours content (www.safeharbours.ca).
+// Central site data: contact details and organisation facts.
+// (Navigation lives in data/nav.ts.)
 
 export const site = {
   name: 'Safe Harbours',
@@ -25,46 +25,3 @@ export const site = {
   // Sister agency (shares the Hamilton office).
   sisterAgency: { name: "Annie's Havens", url: 'https://www.annieshavens.ca' },
 } as const;
-
-export interface NavItem {
-  label: string;
-  href?: string;
-  children?: { label: string; href: string }[];
-}
-
-export const nav: NavItem[] = [
-  { label: 'About Fostering', href: '/about-fostering' },
-  { label: 'Become a Foster Parent', href: '/become-a-foster-parent' },
-  { label: 'Our Story', href: '/our-story' },
-  { label: 'Careers', href: '/careers' },
-  {
-    label: 'Program Description',
-    href: '/program-description',
-    children: [
-      { label: 'Program Description', href: '/program-description' },
-      { label: 'Complaints', href: '/program-description/complaints' },
-    ],
-  },
-  { label: 'Resources', href: '/resources' },
-  { label: 'Contact Us', href: '/contact-us' },
-];
-
-// Footer link groups.
-export const footerNav = {
-  explore: [
-    { label: 'About Fostering', href: '/about-fostering' },
-    { label: 'Become a Foster Parent', href: '/become-a-foster-parent' },
-    { label: 'Our Story', href: '/our-story' },
-    { label: 'Careers', href: '/careers' },
-  ],
-  more: [
-    { label: 'Program Description', href: '/program-description' },
-    { label: 'Complaints', href: '/program-description/complaints' },
-    { label: 'Resources', href: '/resources' },
-    { label: 'Contact Us', href: '/contact-us' },
-  ],
-  legal: [
-    { label: 'Terms & Conditions', href: '/terms-conditions' },
-    { label: 'Privacy Policy', href: '/privacy-policy' },
-  ],
-};

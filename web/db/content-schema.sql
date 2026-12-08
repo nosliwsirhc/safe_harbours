@@ -85,6 +85,5 @@ CREATE TABLE IF NOT EXISTS redirects (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_redirects_from ON redirects(from_path);
 
 -- Seed the known setting keys (empty = not configured). Page content is seeded
--- separately from the current site copy — run db/seed-hero.sql and
--- db/seed-zigzag.sql after this schema.
+-- separately, by the db/seed-*.sql files (see db/README.md).
 INSERT OR IGNORE INTO settings (k, v) VALUES ('ga4_id', ''), ('gtm_id', ''), ('marketing_pixels', '{}'), ('form_conversions', '{}');

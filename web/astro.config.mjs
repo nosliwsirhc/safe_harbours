@@ -2,9 +2,10 @@
 import { defineConfig, passthroughImageService, sessionDrivers } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 
-// Mostly-static content site with one on-demand endpoint (the contact form).
-// Pages are prerendered by default; the contact API route opts into SSR and
-// runs as a Cloudflare Worker (static assets + a server entry).
+// Every route sets `prerender = false`: pages are rendered by the Worker on each
+// request from the database (and cached at the edge by src/middleware.ts), so an
+// edit in /admin is live on publish with no rebuild. `output: 'static'` below is
+// only Astro's default for a route that does not say; none relies on it.
 export default defineConfig({
   site: 'https://www.safeharbours.ca',
   output: 'static',
@@ -26,8 +27,8 @@ export default defineConfig({
   // The sitemap is served live from D1 by src/pages/sitemap.xml.ts, NOT the
   // @astrojs/sitemap integration: that integration only sees build-time routes
   // and would miss every SSR page/article/job (and go stale on publish).
-  // Images are served as-is from public/ (the mirror writes them under
-  // public/assets/), so no build-time image transformation is needed.
+  // Images are served as-is from public/assets/ (with pre-made sizes beside
+  // them), so no build-time image transformation is needed.
   image: { service: passthroughImageService() },
   prefetch: { prefetchAll: true },
   // We don't use Astro sessions. Without an explicit driver the Cloudflare

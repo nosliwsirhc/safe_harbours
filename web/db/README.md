@@ -2,17 +2,24 @@
 
 The site's editable content lives in **Cloudflare D1** — the same database the
 careers board uses (binding `DB`, database `safeharbours-jobs`). The public
-pages **read** these tables during SSR; only the `/admin` routes **write** them.
+pages **read** these tables on each render; only the editing console (`/admin` and
+its `/api/admin/*` endpoints) **writes** them.
 
-## Tables (`content-schema.sql`)
+## Tables
 
-| Table            | What it holds                                                        |
-| ---------------- | -------------------------------------------------------------------- |
-| `content_blocks` | Every page's copy, as ordered typed blocks. Keyed by `(page, slot)`. |
-| `articles`       | Resource articles. One row per `(slug, state)`.                      |
-| `settings`       | Site-wide key/values (GA4 / GTM ids).                                |
+| Table            | What it holds                                                        | Defined in |
+| ---------------- | -------------------------------------------------------------------- | ---------- |
+| `content_blocks` | Every fixed page's copy, as ordered typed sections. Looked up by `(page, slot, state)`. | `content-schema.sql` |
+| `articles`       | Resource articles. One row per `(slug, state)`.                      | `content-schema.sql` |
+| `settings`       | Site-wide key/values (tag ids, pixels, form conversions).            | `content-schema.sql` |
+| `pages`          | Campaign pages. One row per `(slug, state)`.                         | `content-schema.sql`, `pages-schema.sql` |
+| `redirects`      | Old address → new address.                                           | `content-schema.sql`, `redirects-schema.sql` |
 
-**Draft / published model:** each block and each article exists as a
+(`pages` and `redirects` are defined in two files; both use `CREATE TABLE IF NOT
+EXISTS`, so applying either is safe. The job board's `postings` and `sync_meta` tables belong to
+`../../jobs-sync/schema.sql`.)
+
+**Draft / published model:** each section, article and campaign page exists as a
 `published` row (live) and optionally a `draft` row (in-progress edit in the
 admin). Publishing copies the draft over the published row. The public site
 only ever reads `state='published'`.
@@ -26,28 +33,26 @@ launch step, not an optional one.
 ## Seeding
 
 ```sh
-db/seed-remote.sh            # seed the REMOTE (production) D1
-db/seed-remote.sh --local    # seed the local dev D1
+db/seed-remote.sh --local    # the local development database
+db/seed-remote.sh --remote   # the deployed database on Cloudflare
 ```
 
 The script applies `content-schema.sql` (creates tables) then every
-`db/seed-*.sql` in turn. The seed SQL is generated from the captured live-site
-copy by the `db/gen-seed-*.py` / `.mjs` scripts — **regenerate the seed and
-re-run if the canonical copy changes.**
+`db/seed-*.sql` in turn. The seed files hold the copy captured from the
+WordPress site in 2026 and are **edited by hand**; the scripts that first
+generated them were removed in December 2026.
 
-`seed-home.sql`, `seed-program.sql` and `seed-complaints.sql` are now edited by
-hand: on 2026-12-08 their custom sections were rewritten as typed sections
-(`columnLists`, `reasonsBanner`, `introBand`), and their generators no longer
-reproduce them.
+**Re-running it deletes editors' work.** Use it on a fresh database, or when you
+mean to reset content to the seed set:
 
-It is safe to re-run:
+- The schema uses `CREATE TABLE IF NOT EXISTS` / `INSERT OR IGNORE`, so that part
+  is harmless.
+- Each **page** seed deletes all of its own page's rows, drafts and published
+  alike (`DELETE FROM content_blocks WHERE page='…'`; the Our Impact seed limits
+  itself to that page's `main` slot), before inserting.
+- `seed-articles.sql` does `DELETE FROM articles` before inserting.
 
-- The schema uses `CREATE TABLE IF NOT EXISTS` / `INSERT OR IGNORE`.
-- Each **page** seed deletes only its own page's rows (`DELETE FROM
-  content_blocks WHERE page='…'`) before re-inserting the published set.
-- `seed-articles.sql` does `DELETE FROM articles` then re-inserts. This **wipes
-  in-progress draft articles** — run it on a fresh environment, or when you
-  deliberately want to reset articles to the seed set.
+The script has no default: it stops unless you pass `--local` or `--remote`.
 
 ## Seed coverage
 
@@ -66,9 +71,9 @@ It is safe to re-run:
 | `seed-textpages.sql` | Privacy Policy + Terms & Conditions  |
 | `seed-articles.sql`  | All resource articles                |
 
-## Go-live checklist
+## Going live
 
-1. `db/seed-remote.sh` against the production D1 (creates tables + seeds copy).
-2. Spot-check each page on the deployed Worker — they should match the
-   captured site, not render blank.
-3. Resource articles appear on `/resources` and individual `/resources/<slug>`.
+Not yet. The seed files hold a copy captured in June 2026, and the WordPress
+site has moved on since (more articles, edited pages). Do not seed a database
+that will serve visitors from this capture; the content is to be re-imported
+from WordPress as part of the cutover plan, on the owner's word.

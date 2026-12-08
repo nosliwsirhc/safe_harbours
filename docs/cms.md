@@ -1,4 +1,4 @@
-# Self-hosted CMS — architecture & operations
+# The editing console — architecture & operations
 
 A self-hosted editing console that lets non-technical staff run the site — edit
 pages, launch campaign landing pages, manage redirects, configure analytics /
@@ -6,12 +6,12 @@ marketing pixels, and set per-form conversions — **without WordPress, without 
 third-party CMS, and without a redeploy.** It reuses the careers→D1→SSR pattern
 already in the repo.
 
-> **Marketing/editor docs:** see [`docs/marketing-guide.md`](docs/marketing-guide.md)
+> **Marketing/editor docs:** see [`marketing-guide.md`](marketing-guide.md)
 > for the plain-language, task-oriented guide. This file is the engineering view.
 
-> This started as a spike (hence the filename). It's now the production CMS — the
-> original spike limitations (no drafts, shared password, build-time tags) are all
-> resolved; see the history below.
+> **Status:** built, not live. The live domain is still WordPress; this console
+> has never been used on real content. File paths below are under `web/src/`,
+> except `db/…` and `public/…`, which are under `web/`.
 
 ## What an editor can do (`/admin`, behind Cloudflare Access)
 
@@ -23,9 +23,13 @@ already in the repo.
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
 | Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions |
 
-Everything is **draft → publish**: edits autosave to a private `draft`; the public
+Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
 site reads `published`; **Publish** copies draft→published and flushes the edge
 cache. The editor previews the draft via `?preview=1` (authed-only).
+Redirects and settings have no draft: a change there is live once saved, but
+visitors can see the old value for up to a minute (a settings save does not
+flush cached pages, and each running copy of the Worker keeps its list of
+redirects for 60 seconds).
 
 ## Storage (one D1 database, binding `DB` = `safeharbours-jobs`, + R2 `MEDIA`)
 
@@ -43,14 +47,14 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 
 | Piece | File(s) |
 |---|---|
-| D1 read/write (graceful, never 500s) | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
+| D1 reads and writes. Reads for the public pages never fail a page (they return nothing on an error); reads that feed a save, a publish or the page, campaign-page and article editors report failure; writes throw and the endpoint answers with an error. Not yet true of: the Settings page and the admin list pages, which read leniently (issue #58), and deleting an article, a campaign page or a redirect, which swallows a database error and answers as if it worked | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
 | Section types: the one list (fields, starting values, save-time cleaning) | `lib/blocks.ts` (tests: `lib/blocks.test.ts`) |
 | Editable-pages registry | `lib/pages.ts` |
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
 | Catch-all for campaign pages | `pages/[...slug].astro` |
 | Shared live-preview composer (both editors) | `public/assets/composer.js` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
-| Write endpoints (all hardened) | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` |
+| Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
@@ -89,7 +93,7 @@ field kind the editor script cannot draw, and `lib/composer.test.ts` runs the re
 editor script over every seeded page to check that an unedited page is saved back
 exactly as stored.
 
-Saving follows three rules (`cleanBlocks`):
+Saving follows these rules (`cleanBlocks`, with the editor script for rule 4):
 
 1. A field whose value is identical to what the page already stores (draft or
    published) is kept exactly. Re-saving a page cannot change content nobody touched.
@@ -144,22 +148,25 @@ cp .dev.vars.example .dev.vars          # set ADMIN_TOKEN to anything (local pas
 npx wrangler d1 execute safeharbours-jobs --local --file=db/content-schema.sql
 npx wrangler d1 execute safeharbours-jobs --local --file=db/pages-schema.sql
 npx wrangler d1 execute safeharbours-jobs --local --file=db/redirects-schema.sql
-db/seed-remote.sh --local               # seed the page content
+db/seed-remote.sh --local               # seed the page content (deletes local drafts)
 npm run dev                             # auth + D1 (use astro preview for the edge Cache API)
 ```
 
-Sign in at `/admin` with your `ADMIN_TOKEN` (locally) — production uses Cloudflare
-Access (SSO), so `lib/admin.ts`'s password path is inert there.
+Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production is meant to use
+Cloudflare Access (single sign-on). The password path is **not** switched off by
+that: it works wherever an `ADMIN_TOKEN` secret is set, so leave that secret
+unset in production.
 
 ## Deploying changes
 
-- **Worker code** auto-deploys on push to `main` (`.github/workflows/deploy.yml`).
+- **Worker code** deploys on a push to `main` that changes `web/` (`.github/workflows/deploy.yml`),
+  when deploys are on. They are currently off; see the root README.
 - **New D1 tables/columns are NOT applied by CI** — apply the migration to
   production manually (additive `CREATE TABLE IF NOT EXISTS`, so it's idempotent
   and won't touch existing data):
 
   ```bash
-  npx wrangler d1 execute safeharbours-jobs --remote --file=web/db/<schema>.sql
+  cd web && npx wrangler d1 execute safeharbours-jobs --remote --file=db/<schema>.sql
   ```
 
   Read the remote schema first (`SELECT name FROM sqlite_master WHERE type='table'`)
@@ -174,12 +181,3 @@ Access (SSO), so `lib/admin.ts`'s password path is inert there.
   trends instead. Revisit when traffic justifies the formal framework.
 - **Campaign pages in the main nav.** They're standalone + out-of-nav by default
   (`in_nav` column exists but isn't wired into navigation yet).
-- **A dynamic sitemap for campaign pages.** They default to `noindex`; indexable
-  ones aren't auto-added to `@astrojs/sitemap` (build-time) — a follow-up.
-
-## History (spike → production)
-
-`f4f7373` editable pages + articles · `4356efa`/`2e807aa`/`7e02492` edge caching +
-flush · `534d3f0` analytics/Consent Mode v2 · `1c9e381`/`5c25d99`/`1c7a5bf`
-Cloudflare Access · campaign pages, redirects, pixels, conversions, the `gtm_id`
-XSS fix, and the write-handler hardening (the "marketing gaps" series).

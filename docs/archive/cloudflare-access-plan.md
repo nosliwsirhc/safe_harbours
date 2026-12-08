@@ -1,3 +1,5 @@
+> **Archived, 8 December 2026.** A plan for putting `/admin` behind Cloudflare sign-in. The code for it is in place; whether the Cloudflare side matches this document is unverified. Kept for history; do not follow it as instructions. Start from the [README](../../README.md).
+
 # Scoped agency logins via Cloudflare Access
 
 > **STATUS: LIVE.** `/admin` and `/api/admin` are protected by two Cloudflare
