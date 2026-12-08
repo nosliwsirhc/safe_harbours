@@ -84,24 +84,29 @@ npx wrangler d1 execute safeharbours-jobs --local --file=../import-articles.sql
 ```
 
 - **Drafts only.** The published copy of an article changes when someone presses
-  Publish in `/admin/articles`. A draft already there is replaced: until go-live,
-  WordPress is where articles are written.
-- **What comes from WordPress:** title, text, date, picture, card summary,
-  category, and the order on `/resources` (newest first; the newest is featured).
-  The text goes through the editor's own cleaner (`sanitizeRich`), so pasted
-  styling is dropped and only what the editor allows is kept. Links to the
-  WordPress site become links here.
-- **What is kept from here:** the related articles an editor already chose. A new
-  article gets the three newest others.
+  Publish in `/admin/articles`.
+- **It replaces every article's draft, including changes made to that draft in
+  the editing console.** Until go-live, WordPress is where articles are written:
+  make changes in the console only after the last import.
+- **What comes from WordPress:** title, text, date, picture, card summary (its
+  first 20 words, as the site's own are), category, and the order on
+  `/resources` (newest first; the newest is featured, as on the live site). The
+  text goes through the editor's own cleaner (`sanitizeRich`) as the last step,
+  so pasted styling is dropped and only what the editor allows is kept. Links to
+  the WordPress site become links here; an article linked at the site's root
+  moves to `/resources/<slug>`.
+- **What is kept from here:** the related articles an editor already chose. An
+  article with none gets the three newest others.
 - **Pictures:** each article's picture is downloaded into
   `public/assets/uploads/<year>/<month>/` if it is not there yet, and must be
   committed. Pictures inside an article's text are not imported (the editor has
   no place for them); the import says so if it meets one.
-- The import prints a warning for anything it reshaped (a call-out box, a picture
-  it left out). Read them.
+- The import prints a warning for anything it reshaped or left out (a top
+  heading, a call-out box, a wrapper, a picture, an address it can't serve). Read
+  them.
 
-Running it again is safe: it replaces the drafts and downloads only new pictures.
-Run it once more just before go-live to pick up what was published since.
+Running it again downloads only new pictures and replaces the drafts (see
+above). Run it once more just before go-live to pick up what was published since.
 Pointing it at the deployed database (`--remote`) needs the owner's word.
 
 ## Going live

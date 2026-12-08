@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoryOf, cleanBody, draftSql, plainText, siteLink, summaryOf, toDrafts, uploadPlace, type WpPost } from './articles';
+import { categoryOf, cleanBody, draftSql, plainText, siteLink, summaryOf, toDrafts, uploadPlace, type ArticleDraft, type WpPost } from './articles';
 
 describe('links to the WordPress site', () => {
   it('become paths on this site, without the trailing slash', () => {
@@ -9,12 +9,27 @@ describe('links to the WordPress site', () => {
     expect(siteLink('https://www.safeharbours.ca')).toBe('/');
     expect(siteLink('https://www.safeharbours.ca/contact-us/#form')).toBe('/contact-us#form');
     expect(siteLink('https://www.safeharbours.ca/wp-content/uploads/2026/05/a.jpg')).toBe('/assets/uploads/2026/05/a.jpg');
+    expect(siteLink('/contact-us/')).toBe('/contact-us');
   });
 
-  it('leave other sites alone, including look-alike addresses', () => {
-    expect(siteLink('https://www.ontario.ca/page/become-foster-parent')).toBe('https://www.ontario.ca/page/become-foster-parent');
-    expect(siteLink('https://www.safeharbours.ca.evil.example/x')).toBe('https://www.safeharbours.ca.evil.example/x');
-    expect(siteLink('mailto:info@example.org')).toBe('mailto:info@example.org');
+  it('move an article linked at the site root to /resources', () => {
+    const articles = new Set(['can-you-end-a-placement']);
+    expect(siteLink('https://www.safeharbours.ca/can-you-end-a-placement/', articles)).toBe('/resources/can-you-end-a-placement');
+    expect(siteLink('/can-you-end-a-placement/', articles)).toBe('/resources/can-you-end-a-placement');
+    expect(siteLink('/our-story/', articles)).toBe('/our-story');
+  });
+
+  it('never turn a link into one that leaves the site', () => {
+    // Repeated slashes or a backslash after the host would read as another host.
+    expect(siteLink('https://www.safeharbours.ca//evil.example/x')).toBe('/evil.example/x');
+    expect(siteLink('https://www.safeharbours.ca/\\evil.example/x')).toBe('/evil.example/x');
+    expect(siteLink('https://www.safeharbours.ca/\t/evil.example')).toBe('/evil.example');
+  });
+
+  it('leave other sites, other kinds of link and look-alike hosts alone', () => {
+    for (const href of ['https://www.ontario.ca/page/become-foster-parent', 'https://www.safeharbours.ca.evil.example/x', 'mailto:info@example.org', '#section', 'relative/path', '//example.org/x']) {
+      expect(siteLink(href), href).toBe(href);
+    }
   });
 });
 
@@ -22,14 +37,13 @@ describe('plain text and summaries', () => {
   it('turns WordPress codes into characters', () => {
     expect(plainText('What is a Children&#8217;s Aid Society &amp; How')).toBe('What is a Children’s Aid Society & How');
     expect(plainText('<p>One <b>two</b>\n three&nbsp;four</p>')).toBe('One two three four');
+    expect(plainText('Costs &amp; Support')).toBe('Costs & Support');
   });
 
-  it('drops WordPress\'s "[…]" and cuts a long summary at a word', () => {
+  it('makes the card summary from the first 20 words, as the site\'s own are', () => {
+    const excerpt = `<p>${Array.from({ length: 56 }, (_, i) => `w${i + 1}`).join(' ')} [&hellip;]</p>`;
+    expect(summaryOf(excerpt)).toBe(`${Array.from({ length: 20 }, (_, i) => `w${i + 1}`).join(' ')}...`);
     expect(summaryOf('<p>Short one. [&hellip;]</p>')).toBe('Short one.');
-    const long = `<p>${'word '.repeat(60)}[&hellip;]</p>`;
-    const s = summaryOf(long);
-    expect(s.length).toBeLessThanOrEqual(123);
-    expect(s.endsWith('word...')).toBe(true);
   });
 });
 
@@ -46,7 +60,26 @@ describe('the article text', () => {
   it('turns links to the WordPress site into links here, and leaves others', () => {
     const out = cleanBody('<p><a href="https://www.safeharbours.ca/resources/x/">x</a> <a href="https://www.ontario.ca/a?b=1&amp;c=2">y</a></p>').html;
     expect(out).toContain('href="/resources/x"');
-    expect(out).toContain('href="https://www.ontario.ca/a?b=1&c=2"');
+    expect(out).toContain('href="https://www.ontario.ca/a?b=1&amp;c=2"');
+  });
+
+  it('keeps a link\'s query string exactly, including names that look like HTML codes', () => {
+    const out = cleanBody('<p><a href="https://www.example.org/x?a=1&amp;copy=2&amp;region=on">x</a></p>').html;
+    expect(out).toContain('href="https://www.example.org/x?a=1&amp;copy=2&amp;region=on"');
+  });
+
+  it('cannot turn text that looks like a link back into markup', () => {
+    // The text of a code sample, which WordPress leaves with straight quotes.
+    for (const html of [
+      '<p><code>href="&lt;img src=x onerror=alert(1)&gt;"</code></p>',
+      '<p>href="&lt;script&gt;alert(1)&lt;/script&gt;"</p>',
+      '<p><a title="x" href="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;">a</a></p>',
+    ]) {
+      const out = cleanBody(html).html;
+      // The words may stay, as escaped text; no tag or attribute may come back.
+      expect(out, html).not.toMatch(/<img|<script/i);
+      expect(out, html).not.toMatch(/<[^>]*\sonerror\s*=/i);
+    }
   });
 
   it('removes scripts and dangerous links, as the editor does', () => {
@@ -56,6 +89,7 @@ describe('the article text', () => {
 
   it('drops a top heading that repeats the title, and turns any other into a section heading', () => {
     expect(cleanBody('<h1><b>The Title</b></h1><p>a</p>', 'The Title').html).toBe('<p>a</p>');
+    expect(cleanBody('<h1>the title</h1><p>a</p>', 'The Title').html).toBe('<p>a</p>');
     expect(cleanBody('<h1>Another</h1><p>a</p>', 'The Title').html).toBe('<h2>Another</h2><p>a</p>');
   });
 
@@ -63,6 +97,17 @@ describe('the article text', () => {
     const r = cleanBody('<aside class="blog-callout"><h3 class="x">Ask us</h3><p class="y">Talk to us.</p><div class="blog-callout__links"><a class="button" href="https://www.safeharbours.ca/contact-us/">Ask a question</a></div></aside>');
     expect(r.html).toBe('<h3>Ask us</h3><p>Talk to us.</p><p><a href="/contact-us">Ask a question</a></p>');
     expect(r.warnings.join(' ')).toMatch(/call-out/);
+  });
+
+  it('removes other wrappers without nesting paragraphs, and says so', () => {
+    const r = cleanBody('<div class="wp-block-group"><p>a</p><ul><li>b</li></ul></div>');
+    expect(r.html).toBe('<p>a</p><ul><li>b</li></ul>');
+    expect(r.warnings.join(' ')).toMatch(/wrapper/);
+  });
+
+  it('lists the links to this site\'s top level that are not articles', () => {
+    const r = cleanBody('<p><a href="https://www.safeharbours.ca/old-article/">a</a> <a href="/our-story/">b</a> <a href="/resources/x/">c</a> <a href="/known/">d</a></p>', '', new Set(['known']));
+    expect(r.rootLinks.sort()).toEqual(['/old-article', '/our-story']);
   });
 
   it('says so when it leaves out a picture inside the text', () => {
@@ -80,10 +125,20 @@ describe('pictures', () => {
     });
   });
 
-  it('refuses a file name it would not be safe to write', () => {
-    expect(uploadPlace('https://www.safeharbours.ca/wp-content/uploads/2026/05/..%2F..%2Fx.jpg')).toBeNull();
-    expect(uploadPlace('https://www.safeharbours.ca/wp-content/uploads/2026/05/a b.jpg')).toBeNull();
-    expect(uploadPlace('https://example.org/a.jpg')).toBeNull();
+  it('takes only the live site\'s own uploads, with a plain picture file name', () => {
+    for (const url of [
+      'https://evil.example/wp-content/uploads/2026/05/a.jpg',
+      'http://www.safeharbours.ca/wp-content/uploads/2026/05/a.jpg',
+      'https://www.safeharbours.ca/wp-content/uploads/2026/05/..%2F..%2Fx.jpg',
+      'https://www.safeharbours.ca/wp-content/uploads/2026/05/a b.jpg',
+      'https://www.safeharbours.ca/wp-content/uploads/2026/05/%2e%2e',
+      'https://www.safeharbours.ca/wp-content/uploads/2026/05/.hidden.jpg',
+      'https://www.safeharbours.ca/wp-content/uploads/2026/05/100%ready.jpg',
+      'https://www.safeharbours.ca/wp-content/uploads/2026/05/logo.svg',
+      'not a url',
+    ]) {
+      expect(uploadPlace(url), url).toBeNull();
+    }
   });
 });
 
@@ -98,26 +153,31 @@ describe('categories', () => {
 });
 
 describe('the drafts', () => {
-  const post = (slug: string, date: string): WpPost => ({
+  const post = (slug: string, dateGmt: string): WpPost => ({
     slug,
-    date,
+    date: dateGmt,
+    date_gmt: dateGmt,
     title: { rendered: `Title of ${slug}` },
     excerpt: { rendered: '<p>Summary.</p>' },
     content: { rendered: '<p>Text.</p>' },
     categories: [6],
     featured_media: 7,
   });
-  const { drafts } = toDrafts(
-    [post('older', '2026-03-03T10:00:00'), post('newest', '2026-11-24T12:59:17'), post('middle', '2026-07-08T09:00:00'), post('oldest', '2025-10-21T08:00:00')],
+  const { drafts, warnings } = toDrafts(
+    [post('older', '2026-03-03T10:00:00'), post('newest', '2026-11-24T12:59:17'), post('middle', '2026-07-08T09:00:00'), post('oldest', '2025-10-21T08:00:00'), post('Bad/Slug', '2026-12-01T00:00:00')],
     new Map([[6, 'Blog']]),
     new Map([[7, '/assets/uploads/2026/05/a.jpg']]),
   );
 
-  it('are ordered newest first, and the newest is featured', () => {
+  it('are ordered newest first, from 0, and the newest is featured', () => {
     expect(drafts.map((d) => d.slug)).toEqual(['newest', 'middle', 'older', 'oldest']);
-    expect(drafts.map((d) => d.indexOrder)).toEqual([1, 2, 3, 4]);
+    expect(drafts.map((d) => d.indexOrder)).toEqual([0, 1, 2, 3]);
     expect(drafts.map((d) => d.featured)).toEqual([true, false, false, false]);
     expect(drafts[0].date).toBe('2026-11-24');
+  });
+
+  it('skip an article whose address this site can\'t serve, and say so', () => {
+    expect(warnings.join(' ')).toMatch(/Bad\/Slug/);
   });
 
   it('suggest the three newest other articles as related', () => {
@@ -126,11 +186,13 @@ describe('the drafts', () => {
   });
 
   it('write a draft row only, keeping related articles already chosen', () => {
-    const s = draftSql({ ...drafts[0], title: "It's" }, '2026-12-08T00:00:00Z');
+    const d: ArticleDraft = { ...drafts[0], title: "It's\u0000" };
+    const s = draftSql(d, '2026-12-08T00:00:00Z');
     expect(s).toMatch(/^INSERT INTO articles \(/);
     expect(s).toContain("'draft'");
     expect(s).not.toContain("'published',");
     expect(s).toContain("'It''s'");
+    expect(s).not.toContain('\u0000');
     expect(s).toContain('ON CONFLICT(slug, state) DO UPDATE SET');
     expect(s).toMatch(/related = excluded\.related/);
     expect(s).toContain("SELECT related FROM articles WHERE slug = 'newest' AND state = 'published'");

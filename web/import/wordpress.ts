@@ -1,25 +1,33 @@
 // Brings the resource articles over from the live WordPress site as drafts.
 //
 //   cd web
-//   node import/wordpress.ts --out <file.sql>
-//   npx wrangler d1 execute safeharbours-jobs --local --file=<file.sql>    # this machine
-//   npx wrangler d1 execute safeharbours-jobs --remote --file=<file.sql>   # the deployed site (owner's word first)
+//   node import/wordpress.ts --out ../import-articles.sql
+//   npx wrangler d1 execute safeharbours-jobs --local --file=../import-articles.sql    # this machine
+//   npx wrangler d1 execute safeharbours-jobs --remote --file=../import-articles.sql   # the deployed site (owner's word first)
 //
 // It reads the WordPress site's PUBLIC interface only (no sign-in), downloads
 // each article's picture into public/assets/uploads/ if it is not there yet,
 // and writes the SQL that creates or replaces each article's DRAFT. Nothing is
 // published: an editor checks each article in /admin/articles and presses
-// Publish. Run it again before go-live to pick up what was published since.
+// Publish.
 //
-// See docs/plans/wordpress-migration.md and import/articles.ts.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+// RUNNING IT AGAIN REPLACES EVERY ARTICLE'S DRAFT, including any changes made to
+// a draft in the editing console. Run it once more just before go-live, and make
+// changes in the console only after that last run.
+//
+// See docs/plans/wordpress-migration.md, web/db/README.md and import/articles.ts.
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { draftSql, toDrafts, uploadPlace, type WpPost } from './articles.ts';
+import { fileURLToPath } from 'node:url';
+import { MAX_STATEMENT, PICTURE_TYPES, draftSql, plainText, toDrafts, uploadPlace, type WpPost } from './articles.ts';
 
 const SITE = 'https://www.safeharbours.ca';
 const HEADERS = { 'user-agent': 'Mozilla/5.0 (compatible; site-import)', accept: 'application/json' };
 // The live site's robots file asks for a pause between requests.
 const PAUSE_MS = 3000;
+const TIMEOUT_MS = 30_000;
+/** The web/ folder, whichever folder the script is run from. */
+const WEB = fileURLToPath(new URL('..', import.meta.url));
 
 interface WpCategory { id: number; name: string }
 interface WpMedia { id: number; source_url: string }
@@ -27,34 +35,47 @@ interface WpPostEmbedded extends WpPost { _embedded?: { 'wp:featuredmedia'?: WpM
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${SITE}${path}`, { headers: HEADERS });
+/** One page of a WordPress list. Stops the import if the list has more than one page: it would be incomplete. */
+async function getList(path: string): Promise<unknown[]> {
+  const res = await fetch(`${SITE}${path}`, { headers: HEADERS, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`${path}: the WordPress site answered ${res.status}`);
+  const pages = Number(res.headers.get('x-wp-totalpages') ?? '1');
+  if (pages > 1) throw new Error(`${path}: WordPress has more than one page of results; this import reads only the first. Nothing was written.`);
   const data: unknown = await res.json();
-  return data as T; // the shape WordPress documents; only the fields in the types are read
+  if (!Array.isArray(data)) throw new Error(`${path}: WordPress did not answer with a list`);
+  return data as unknown[];
 }
 
+/** Download a picture, written whole or not at all. Only the live site's own uploads, only picture types (not SVG). */
 async function download(url: string, file: string): Promise<void> {
-  const res = await fetch(url, { headers: { 'user-agent': HEADERS['user-agent'] } });
+  const res = await fetch(url, { headers: { 'user-agent': HEADERS['user-agent'] }, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`${url}: the WordPress site answered ${res.status}`);
-  const type = res.headers.get('content-type') ?? '';
-  if (!type.startsWith('image/')) throw new Error(`${url}: not a picture (${type})`);
+  const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  if (!PICTURE_TYPES.has(type)) throw new Error(`${url}: not a picture this site accepts (${type || 'no type'})`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  if (bytes.length === 0) throw new Error(`${url}: the picture came back empty`);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  const partial = `${file}.partial`;
+  writeFileSync(partial, bytes);
+  renameSync(partial, file);
 }
 
 async function main(): Promise<void> {
   const outAt = process.argv.indexOf('--out');
   const out = outAt === -1 ? '' : (process.argv[outAt + 1] ?? '');
-  if (!out) {
+  if (!out || out.startsWith('-')) {
     console.error('Usage: node import/wordpress.ts --out <file.sql>');
     process.exit(2);
   }
+  const outFile = resolve(out);
+  if (!existsSync(dirname(outFile))) {
+    console.error(`The folder for ${outFile} does not exist.`);
+    process.exit(2);
+  }
 
-  const posts = await getJson<WpPostEmbedded[]>('/wp-json/wp/v2/posts?per_page=100&status=publish&_embed=wp:featuredmedia');
+  const posts = (await getList('/wp-json/wp/v2/posts?per_page=100&status=publish&_embed=wp:featuredmedia')) as WpPostEmbedded[];
   await sleep(PAUSE_MS);
-  const categories = await getJson<WpCategory[]>('/wp-json/wp/v2/categories?per_page=100');
-  if (posts.length === 100) console.warn('Warning: 100 articles came back, the most one request returns. Some may be missing.');
+  const categories = (await getList('/wp-json/wp/v2/categories?per_page=100')) as WpCategory[];
 
   // Each article's picture: kept under the same year/month path as on WordPress.
   const heroByMedia = new Map<number, string>();
@@ -64,29 +85,40 @@ async function main(): Promise<void> {
     if (!media?.source_url) continue;
     const place = uploadPlace(media.source_url);
     if (!place) {
-      console.warn(`${p.slug}: its picture has an address this import does not handle (${media.source_url}); left out`);
+      console.warn(`Warning: ${p.slug}: its picture is not a plain upload on the WordPress site (${media.source_url}); left out`);
       continue;
     }
     heroByMedia.set(p.featured_media, place.url);
-    if (!existsSync(place.file)) {
+    const file = resolve(WEB, place.file);
+    if (!existsSync(file)) {
       await sleep(PAUSE_MS);
-      await download(media.source_url, place.file);
+      await download(media.source_url, file);
       downloaded += 1;
       console.log(`downloaded ${place.url}`);
     }
   }
 
-  const { drafts, warnings } = toDrafts(posts, new Map(categories.map((c) => [c.id, c.name])), heroByMedia);
+  // WordPress hands category names over HTML-encoded ("Costs &amp; Support").
+  const names = new Map(categories.map((c) => [c.id, plainText(c.name)]));
+  // A top-level link is fine when this site has a page file for it.
+  const isPage = (path: string) => path === '/' || existsSync(resolve(WEB, `src/pages${path}.astro`)) || existsSync(resolve(WEB, `src/pages${path}/index.astro`));
+  const { drafts, warnings } = toDrafts(posts, names, heroByMedia, isPage);
   const now = new Date().toISOString();
+  const statements = drafts.map((d) => draftSql(d, now));
+  for (const [i, s] of statements.entries()) {
+    if (s.length > MAX_STATEMENT) warnings.push(`${drafts[i].slug}: its text is too long for one database statement (${s.length} characters); applying the file will fail on it`);
+  }
   const lines = [
     `-- Article drafts imported from ${SITE} on ${now}.`,
     '-- Writes DRAFT rows only; the published copies are not touched.',
-    ...drafts.map((d) => draftSql(d, now)),
+    '-- Replaces each article\'s existing draft, including changes made to it in the editing console.',
+    ...statements,
   ];
-  writeFileSync(resolve(out), `${lines.join('\n')}\n`);
+  writeFileSync(outFile, `${lines.join('\n')}\n`);
 
   for (const w of warnings) console.warn(`Warning: ${w}`);
-  console.log(`${drafts.length} article drafts written to ${out}; ${downloaded} picture(s) downloaded.`);
+  console.log(`${drafts.length} article drafts written to ${outFile}; ${downloaded} picture(s) downloaded.`);
+  console.log('Applying this file replaces each article\'s draft, including any changes made to it in the editing console.');
 }
 
 main().catch((err: unknown) => {
