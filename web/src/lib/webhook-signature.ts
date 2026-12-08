@@ -10,7 +10,9 @@ const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0
 
 /** The signing key from a `whsec_…` secret. Throws if the secret is malformed: a setting to fix, not a bad request. */
 export async function importWebhookKey(secret: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey('raw', fromBase64(secret.trim().replace(/^whsec_/, '')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const value = secret.trim();
+  if (!value.startsWith('whsec_')) throw new Error('not a whsec_ key');
+  return crypto.subtle.importKey('raw', fromBase64(value.slice('whsec_'.length)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
 }
 
 /** The `webhook-signature` value for a request: sign the exact body text that is sent. */

@@ -13,10 +13,10 @@
 // entered by hand.
 //
 // Adapted from the sister site's tested sender, which follows the same rules.
-import { env } from 'cloudflare:workers';
 import { fileDropBody, type Enquiry } from './enquiry';
 import { contactTo, resendApiKey, sendEmail } from './resend';
 import { importWebhookKey, signWebhook } from './webhook-signature';
+import { workerSetting } from './worker-env';
 
 const PATH = '/api/website/enquiries';
 // FileDrop's edge refuses a request without a User-Agent.
@@ -32,7 +32,6 @@ const ATTEMPT_TIMEOUT_MS = 6_000;
 const BACKOFF_MS = [1_000, 2_000, 4_000];
 
 const LOG = '[contact/filedrop]';
-const settings = () => env as unknown as Record<string, string | undefined>;
 
 /** A way to keep work running after the reply: the Worker's ctx.waitUntil. */
 export type KeepAlive = (work: Promise<unknown>) => void;
@@ -106,7 +105,7 @@ async function post(url: string, secret: string, enquiry: Enquiry): Promise<Fail
         body,
         // A redirect would turn the POST into a GET; FileDrop doesn't redirect.
         redirect: 'manual',
-        signal: AbortSignal.timeout(Math.min(ATTEMPT_TIMEOUT_MS, left)),
+        signal: AbortSignal.timeout(Math.max(1_000, Math.min(ATTEMPT_TIMEOUT_MS, left))),
       });
       // 201 new, 200 already received, both JSON. Any other success is not FileDrop.
       if (res.ok) {
@@ -139,7 +138,8 @@ async function alert(failure: Failure, enquiryText: string, emailSent: Promise<b
     console.error(`${LOG} Could not send the alert: RESEND_TOKEN is not set on the Worker.`);
     return;
   }
-  const to = (settings().ALERT_TO ?? contactTo()).split(',').map((s) => s.trim()).filter(Boolean);
+  const listed = workerSetting('ALERT_TO').split(',').map((s) => s.trim()).filter(Boolean);
+  const to = listed.length > 0 ? listed : [contactTo()];
   // The email usually finished long ago; don't let a hung one hold the alert.
   const sent = await Promise.race([emailSent, sleep(3_000).then(() => null)]);
   const emailLine =
@@ -155,10 +155,10 @@ async function alert(failure: Failure, enquiryText: string, emailSent: Promise<b
 }
 
 async function forward(enquiry: Enquiry, enquiryText: string, emailSent: Promise<boolean>): Promise<void> {
-  const secret = settings().FILEDROP_ENQUIRY_KEY?.trim() ?? '';
+  const secret = workerSetting('FILEDROP_ENQUIRY_KEY');
   let url: URL | null;
   try {
-    url = new URL(PATH, settings().FILEDROP_URL);
+    url = new URL(PATH, workerSetting('FILEDROP_URL'));
   } catch {
     url = null;
   }
@@ -178,7 +178,7 @@ async function forward(enquiry: Enquiry, enquiryText: string, emailSent: Promise
  * alert. Never throws.
  */
 export function forwardToFileDrop(keepAlive: KeepAlive | undefined, enquiry: Enquiry, enquiryText: string, emailSent: Promise<boolean>): void {
-  if (!settings().FILEDROP_ENQUIRY_KEY?.trim()) return;
+  if (!workerSetting('FILEDROP_ENQUIRY_KEY')) return;
   const work = forward(enquiry, enquiryText, emailSent).catch((err: unknown) => {
     console.error(`${LOG} Unexpected error:`, err instanceof Error ? err.message : err);
   });

@@ -15,7 +15,9 @@ describe('Standard Webhooks signatures', () => {
     expect(await signWebhook(key, 'id', 1, '{"a": 1}')).not.toBe(base);
   });
 
-  it('refuse a key that is not base64', async () => {
+  it('refuse a key that is not a whsec_ key or not base64', async () => {
     await expect(importWebhookKey('whsec_not base64!')).rejects.toThrow();
+    await expect(importWebhookKey('changeme')).rejects.toThrow();
+    await expect(importWebhookKey('MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw')).rejects.toThrow();
   });
 });

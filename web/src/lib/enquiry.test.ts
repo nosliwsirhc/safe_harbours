@@ -30,6 +30,9 @@ describe('the screening answers', () => {
     const rows = screeningRows(enquiry({ role: FOSTER_PARENT_ROLE, screening: { ...none, smoking: true, crimeConviction: false } }));
     expect(rows).toHaveLength(4);
     expect(rows.map((r) => r.value)).toEqual(['No', 'Not answered', 'Not answered', 'Yes']);
+    // Short labels for the email's label column; the full question for the plain text.
+    for (const r of rows) expect(r.label.length).toBeLessThanOrEqual(30);
+    expect(rows[0].question).toMatch(/convicted of a serious crime/);
   });
 });
 

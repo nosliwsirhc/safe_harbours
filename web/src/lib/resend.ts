@@ -1,18 +1,16 @@
 // Sending email through Resend (https://resend.com), shared by the form
 // endpoints and the FileDrop alert. One place that knows Resend's address,
 // its headers and what counts as accepted.
-import { env } from 'cloudflare:workers';
+import { site } from '../data/site';
+import { workerSetting } from './worker-env';
 
-export const DEFAULT_CONTACT_TO = 'info@safeharbours.ca';
 export const DEFAULT_FROM = 'Safe Harbours <noreply@safeharbours.ca>';
 
-const settings = () => env as unknown as Record<string, string | undefined>;
-
 /** The Resend key (RESEND_TOKEN, or the older name RESEND_API_KEY), or '' when not set. */
-export const resendApiKey = (): string => settings().RESEND_TOKEN ?? settings().RESEND_API_KEY ?? '';
-/** Where enquiries go, and who they come from. */
-export const contactTo = (): string => settings().CONTACT_TO ?? DEFAULT_CONTACT_TO;
-export const contactFrom = (): string => settings().CONTACT_FROM ?? DEFAULT_FROM;
+export const resendApiKey = (): string => workerSetting('RESEND_TOKEN') || workerSetting('RESEND_API_KEY');
+/** Where enquiries go (the site's published address unless CONTACT_TO is set), and who they come from. */
+export const contactTo = (): string => workerSetting('CONTACT_TO') || site.email;
+export const contactFrom = (): string => workerSetting('CONTACT_FROM') || DEFAULT_FROM;
 
 export interface EmailMessage {
   to: string[];
@@ -31,6 +29,7 @@ export async function sendEmail(apiKey: string, message: EmailMessage, log: stri
       body: JSON.stringify({ from: contactFrom(), ...message }),
       signal: AbortSignal.timeout(10_000),
     });
+    await res.body?.cancel().catch(() => undefined); // nothing in the answer is used
     if (!res.ok) console.error(`${log} Resend answered HTTP ${res.status}.`);
     return res.ok;
   } catch (err) {

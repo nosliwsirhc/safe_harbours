@@ -38,7 +38,8 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   // subject line, so they are kept to one line.
   const first = oneLine(data.first, 80);
   const last = oneLine(data.last, 80);
-  const email = textField(data.email, MAX_TEXT);
+  // Not cut: an address cut short could still look valid. Too long is refused below.
+  const email = textField(data.email, 1000);
   const phone = textField(data.phone, 40);
   const role = oneLine(data.role, 80) || 'Website contact';
   const region = oneLine(data.city, 100);
@@ -72,7 +73,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     return json({ ok: false, error: `Your message is too long (${MAX_MESSAGE.toLocaleString('en-CA')} characters at most). Please shorten it and send again.` }, 422);
   }
   const missing: string[] = [];
-  if (!isValidEmail(email)) missing.push('a valid email address');
+  if (!isValidEmail(email) || email.length > MAX_TEXT) missing.push('a valid email address');
   if (!isValidPhone(phone)) missing.push('a 10-digit phone number');
   if (missing.length) {
     return json({ ok: false, error: `Please include ${missing.join(', ')}.` }, 422);
@@ -81,9 +82,6 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   // 3) Email the team (the safety net), and send the enquiry to FileDrop
   //    whether or not the email went (in the background; off until its key is set).
   const apiKey = resendApiKey();
-  if (!apiKey && !import.meta.env.DEV) {
-    return json({ ok: false, error: 'The contact form is not configured. Please call us.' }, 500);
-  }
 
   const fullName = `${first} ${last}`.trim();
   const screening = screeningRows(enquiry);
@@ -94,7 +92,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     `Email: ${email || '(not provided)'}\n` +
     `Phone: ${phone || '(not provided)'}\n` +
     (region ? `Closest major city/region: ${region}\n` : '') +
-    (screening.length ? `\n${screening.map((r) => `${r.label} ${r.value}`).join('\n')}\n` : '') +
+    (screening.length ? `\n${screening.map((r) => `${r.question} ${r.value}`).join('\n')}\n` : '') +
     `\n${message}\n`;
 
   const html = renderEmail({
@@ -106,7 +104,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     email: email || undefined,
     phone: phone || undefined,
     message: message || undefined,
-    rows: [...(region ? [{ label: 'City or region', value: region }] : []), ...screening],
+    rows: [...(region ? [{ label: 'City or region', value: region }] : []), ...screening.map(({ label, value }) => ({ label, value }))],
   });
 
   const emailSent: Promise<boolean> = apiKey
@@ -126,7 +124,9 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
     : Promise.resolve(false);
   forwardToFileDrop(keepAlive(locals), enquiry, text, emailSent);
 
+  // FileDrop has been handed the enquiry above, with or without the email.
   if (!apiKey) {
+    if (!import.meta.env.DEV) return json({ ok: false, error: 'The contact form is not configured. Please call us.' }, 500);
     console.warn('[contact] No RESEND_TOKEN set — skipping send (dev only).');
     return json({ ok: true, dev: true, redirect: await thankYouPathFor(role) });
   }

@@ -6,7 +6,7 @@
 // the answers go to the team and to FileDrop, and no answer turns anyone away
 // (owner, 2026-12-08: "Accept, and pass the answers on").
 import type { HeroFormData } from '../lib/content';
-import { FOSTER_PARENT_ROLE, MAX_MESSAGE, SCREENING_QUESTIONS } from '../lib/enquiry';
+import { FOSTER_PARENT_ROLE, MAX_MESSAGE, MAX_TEXT, SCREENING_QUESTIONS } from '../lib/enquiry';
 type Props = HeroFormData;
 const { heading = '', intro = '', bg = '' } = Astro.props;
 ---
@@ -30,12 +30,12 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
           </div>
           <form class="sh-form" data-endpoint="/api/contact" data-role={FOSTER_PARENT_ROLE} data-success="Thanks for your interest! A member of our team will reach out within one business day." novalidate>
             <div class="sh-form-row">
-              <div class="sh-field"><label for="fp-first">First Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-first" name="first" type="text" required aria-required="true" autocomplete="given-name" /><span class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for="fp-last">Last Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-last" name="last" type="text" required aria-required="true" autocomplete="family-name" /><span class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for="fp-first">First Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-first" name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for="fp-last">Last Name <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-last" name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span class="sh-err" role="alert"></span></div>
             </div>
             <div class="sh-form-row">
-              <div class="sh-field"><label for="fp-email">Email <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-email" name="email" type="email" required aria-required="true" autocomplete="email" /><span class="sh-err" role="alert"></span></div>
-              <div class="sh-field"><label for="fp-phone">Phone <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-phone" name="phone" type="tel" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for="fp-email">Email <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-email" name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span class="sh-err" role="alert"></span></div>
+              <div class="sh-field"><label for="fp-phone">Phone <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-phone" name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
             </div>
             <div class="sh-field"><label for="fp-city">Closest Major City or Region <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-city" name="city" type="text" maxlength="100" required aria-required="true" /><span class="sh-err" role="alert"></span></div>
             <p class="sh-screening-intro">We need to screen some initial information. Please answer each question.</p>
@@ -43,7 +43,7 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
               <fieldset class="sh-field sh-choice">
                 <legend>{q.question} <span class="sh-req" aria-hidden="true">*</span></legend>
                 <label><input type="radio" name={q.key} value="yes" required /> Yes</label>
-                <label><input type="radio" name={q.key} value="no" /> No</label>
+                <label><input type="radio" name={q.key} value="no" required /> No</label>
                 <span class="sh-err" role="alert"></span>
               </fieldset>
             ))}

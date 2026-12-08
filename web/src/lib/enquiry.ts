@@ -11,10 +11,10 @@ export const FOSTER_PARENT_ROLE = 'Recruitment: Foster Parents';
 
 /** The foster-parent form's screening questions, as WordPress asks them. The keys are FileDrop's. */
 export const SCREENING_QUESTIONS = [
-  { key: 'crimeConviction', question: 'Has anyone in your home ever been convicted of a serious crime and/or a crime involving a child?' },
-  { key: 'childWelfareInvestigation', question: 'Has anyone in your home ever been the subject of a child welfare investigation?' },
-  { key: 'substanceUse', question: 'Do any of the people in your home have any active substance abuse issues (alcoholism, drug abuse)?' },
-  { key: 'smoking', question: 'Do any of the people in your home smoke any recreational products (tobacco, marijuana)?' },
+  { key: 'crimeConviction', label: 'Serious crime', question: 'Has anyone in your home ever been convicted of a serious crime and/or a crime involving a child?' },
+  { key: 'childWelfareInvestigation', label: 'Child welfare investigation', question: 'Has anyone in your home ever been the subject of a child welfare investigation?' },
+  { key: 'substanceUse', label: 'Substance abuse', question: 'Do any of the people in your home have any active substance abuse issues (alcoholism, drug abuse)?' },
+  { key: 'smoking', label: 'Smoking', question: 'Do any of the people in your home smoke any recreational products (tobacco, marijuana)?' },
 ] as const;
 
 export type ScreeningKey = (typeof SCREENING_QUESTIONS)[number]['key'];
@@ -54,10 +54,14 @@ export const isFosterParentEnquiry = (e: Enquiry): boolean => e.role === FOSTER_
 
 const answerText = (a: boolean | null) => (a === true ? 'Yes' : a === false ? 'No' : 'Not answered');
 
-/** The screening questions and answers, for the team's email. Empty unless it is a foster-parent enquiry. */
-export function screeningRows(e: Enquiry): { label: string; value: string }[] {
+/**
+ * The screening answers for the team's email, empty unless it is a foster-parent
+ * enquiry. `label` is short, for the email's label column; `question` is the
+ * full question, for the plain-text part.
+ */
+export function screeningRows(e: Enquiry): { label: string; question: string; value: string }[] {
   if (!isFosterParentEnquiry(e)) return [];
-  return SCREENING_QUESTIONS.map(({ key, question }) => ({ label: question, value: answerText(e.screening[key]) }));
+  return SCREENING_QUESTIONS.map(({ key, label, question }) => ({ label, question, value: answerText(e.screening[key]) }));
 }
 
 /**

@@ -147,8 +147,8 @@ Both are `prerender = false` (run on the Worker), read env via
      and send it through Resend (`src/lib/resend.ts`) to `CONTACT_TO`
      (default `info@safeharbours.ca`), `reply_to` the sender, subject prefixed
      with the inquiry category. The foster-parent form's city and its four
-     screening answers are in the email. **Then, whether or not the email went,**
-     a signed copy goes to FileDrop in the background (`src/lib/filedrop.ts`,
+     screening answers are in the email. **At the same time, whether or not the
+     email goes,** a signed copy goes to FileDrop in the background (`src/lib/filedrop.ts`,
      the format in `src/lib/enquiry.ts`): `enquiry.foster_parent` for the
      foster-parent form, `enquiry.contact` for the others. It is off until
      `FILEDROP_ENQUIRY_KEY` is set. FileDrop's 5xx answers and network failures
@@ -295,8 +295,10 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 - **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit),
   `CLOUDFLARE_ACCOUNT_ID`, `PUBLIC_TURNSTILE_SITE_KEY`.
 - **Worker secrets** (`npx wrangler secret put …`): `RESEND_TOKEN`,
-  `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the editing
-  console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
+  `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the copy of
+  each enquiry to FileDrop `FILEDROP_URL` and `FILEDROP_ENQUIRY_KEY` (set both, or
+  neither: a key without an address sends an alert on every enquiry), optional
+  `ALERT_TO`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
   and `CF_ZONE_ID` for a global cache purge on publish. Leave `ADMIN_TOKEN` unset
   in production: it is the local sign-in password. (It is refused once both
   Access settings are present, but a Worker with the password and without Access
