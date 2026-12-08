@@ -56,11 +56,13 @@ export function siteLink(href: string, articleSlugs: ReadonlySet<string> = new S
   if (!/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(v)) return href; // #section, relative paths
   let url: URL;
   try {
-    url = new URL(v, SITE_BASE);
+    // Only a path is read against the site; a full address is read on its own
+    // (so "https:other.example" is not taken for a path here).
+    url = v.startsWith('/') ? new URL(v, SITE_BASE) : new URL(v);
   } catch {
     return href;
   }
-  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !SITE_HOST.test(url.hostname)) return href;
+  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || !SITE_HOST.test(url.hostname) || url.port !== '' || url.username !== '' || url.password !== '') return href;
   // The URL parser has already turned backslashes into slashes and dropped tabs;
   // repeated leading slashes would read as another host, so they become one.
   let path = url.pathname.replace(/^\/+/, '/').replace(/^\/wp-content\/uploads\//, '/assets/uploads/');
@@ -89,21 +91,25 @@ export interface CleanedBody {
   html: string;
   /** What was reshaped or left out that someone should look at. */
   warnings: string[];
-  /** Links to this site's top level (/<something>) that are not articles: each should be a page here. */
-  rootLinks: string[];
+  /** The paths of the links to this site (without ?query or #section): each should be a page, an article or a file here. */
+  siteLinks: string[];
 }
 
 /**
  * The article text, cleaned to what the editor allows: WordPress's pasted-in
  * styling, wrappers and pictures inside the text are removed; the words stay.
  *
- * Before cleaning, three things are reshaped:
- *   - a top heading (h1) that repeats the title is dropped (the page already
- *     shows the title); any other becomes a section heading (h2);
- *   - a call-out box becomes its heading, its text, and its links as a paragraph;
- *   - each link's address goes through `siteLink`.
- * The cleaner then runs over the result, last, as it does on every save in the
- * editor. Whatever the steps above produce, only what the cleaner allows is kept.
+ * Steps, in order:
+ *   1. two shapes the editor has no place for are reshaped: a top heading (h1)
+ *      that repeats the title is dropped (the page already shows the title), any
+ *      other becomes a section heading (h2); a call-out box becomes its heading,
+ *      its text, and its links as a paragraph;
+ *   2. the cleaner runs. Its output is regular: every link is `<a href="…">` with
+ *      the value double-quoted and `"`, `<` and `>` escaped, and text holds no
+ *      raw `<`. So a link can now be found without being fooled by odd quoting,
+ *      unquoted values or tag-like text in other attributes;
+ *   3. each link's address goes through `siteLink`;
+ *   4. the cleaner runs again, last, as it does on every save in the editor.
  */
 export function cleanBody(html: string, title = '', articleSlugs: ReadonlySet<string> = new Set()): CleanedBody {
   const warnings: string[] = [];
@@ -129,19 +135,16 @@ export function cleanBody(html: string, title = '', articleSlugs: ReadonlySet<st
   const otherWrappers = (reshaped.match(/<div\b/gi) ?? []).length;
   if (otherWrappers > 0) warnings.push(`${otherWrappers} other wrapper(s) were removed; check the text around them reads as paragraphs`);
 
-  // Link addresses, inside link tags only. The value is decoded as an attribute
-  // and escaped again as one; the cleaner below checks it once more.
-  const rootLinks = new Set<string>();
-  reshaped = reshaped.replace(/<a\b[^>]*>/gi, (tag) =>
-    tag.replace(/(\shref\s*=\s*)(["'])([\s\S]*?)\2/i, (_m, lead: string, _q: string, value: string) => {
-      const link = siteLink(decodeHTMLAttribute(value), articleSlugs);
-      const top = /^\/([^/?#]+)(?:[?#]|$)/.exec(link);
-      if (top) rootLinks.add(`/${top[1]}`);
-      return `${lead}"${escapeAttribute(link)}"`;
-    }),
-  );
+  // Link addresses, in the cleaner's regular output (see above). The value is
+  // decoded as an attribute and escaped again as one.
+  const siteLinks = new Set<string>();
+  const relinked = sanitizeRich(reshaped).replace(/<a href="([^"]*)"/g, (_m, value: string) => {
+    const link = siteLink(decodeHTMLAttribute(value), articleSlugs);
+    if (link.startsWith('/') && !link.startsWith('//')) siteLinks.add(link.split(/[?#]/)[0]);
+    return `<a href="${escapeAttribute(link)}"`;
+  });
 
-  return { html: sanitizeRich(reshaped).trim(), warnings, rootLinks: [...rootLinks] };
+  return { html: sanitizeRich(relinked).trim(), warnings, siteLinks: [...siteLinks] };
 }
 
 /** The picture types an article may have. (Not SVG: an SVG file can hold a script.) */
@@ -159,7 +162,7 @@ export function uploadPlace(sourceUrl: string): { file: string; url: string } | 
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || !SITE_HOST.test(url.hostname)) return null;
+  if (url.protocol !== 'https:' || !SITE_HOST.test(url.hostname) || url.port !== '' || url.username !== '' || url.password !== '') return null;
   const m = /^\/wp-content\/uploads\/(\d{4}\/\d{2}\/[^/]+)$/.exec(url.pathname);
   if (!m) return null;
   let rel: string;
@@ -182,8 +185,15 @@ export function categoryOf(ids: number[], names: ReadonlyMap<number, string>): s
   return all.find((n) => n.toLowerCase() !== 'uncategorized') ?? (all.length > 0 ? all[0] : '');
 }
 
-/** An article address this site can serve: lowercase words and dashes, one part. */
+/**
+ * An article address this site can serve: lowercase words and dashes, one part.
+ * (The same shape as SLUG_SHAPE in src/lib/reserved-slugs.ts, which this Node
+ * script can't load: that file imports others without the .ts ending.)
+ */
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** True if this site can serve an article at /resources/<slug>. */
+export const isImportableSlug = (slug: string): boolean => SLUG.test(slug);
 
 /**
  * All posts as drafts, newest first: the newest is the featured article and
@@ -194,11 +204,11 @@ export function toDrafts(
   posts: WpPost[],
   categoryNames: ReadonlyMap<number, string>,
   heroUrlByMedia: ReadonlyMap<number, string>,
-  isPage: (path: string) => boolean = () => true,
+  isServed: (path: string) => boolean = () => true,
 ): { drafts: ArticleDraft[]; warnings: string[] } {
   const warnings: string[] = [];
   const usable = posts.filter((p) => {
-    if (SLUG.test(p.slug)) return true;
+    if (isImportableSlug(p.slug)) return true;
     warnings.push(`"${p.slug}": an address this site can't serve (only lowercase letters, numbers and dashes); not imported`);
     return false;
   });
@@ -208,8 +218,10 @@ export function toDrafts(
     const title = plainText(p.title.rendered);
     const body = cleanBody(p.content.rendered, title, slugs);
     for (const w of body.warnings) warnings.push(`${p.slug}: ${w}`);
-    for (const link of body.rootLinks.filter((l) => !isPage(l))) {
-      warnings.push(`${p.slug}: links to ${link}, which is not a page or an article here (an old address?). Fix the link in WordPress, or add a redirect`);
+    for (const link of body.siteLinks) {
+      const article = /^\/resources\/([^/]+)$/.exec(link);
+      const ok = article ? slugs.has(article[1]) : isServed(link);
+      if (!ok) warnings.push(`${p.slug}: links to ${link}, which is not an article, page or file here (an old address?), unless it is a page or redirect made in the editing console. Add a redirect, or fix the link in WordPress`);
     }
     const hero = heroUrlByMedia.get(p.featured_media) ?? '';
     if (p.featured_media && !hero) warnings.push(`${p.slug}: its picture could not be imported; it comes in without one`);
@@ -233,7 +245,7 @@ export function toDrafts(
 /** A text value for SQLite: quotes doubled; a NUL character (which would cut the statement short) removed. */
 const sql = (s: string): string => `'${s.split(String.fromCharCode(0)).join('').replace(/'/g, "''")}'`;
 
-/** D1 refuses a single statement longer than this. */
+/** D1 refuses a single statement longer than this many bytes. */
 export const MAX_STATEMENT = 100_000;
 
 /**

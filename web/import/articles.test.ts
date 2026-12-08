@@ -19,6 +19,13 @@ describe('links to the WordPress site', () => {
     expect(siteLink('/our-story/', articles)).toBe('/our-story');
   });
 
+  it('read a full address on its own, and refuse odd ports and sign-in details', () => {
+    expect(siteLink('https:other.example/x')).toBe('https:other.example/x');
+    expect(siteLink('https://www.safeharbours.ca:8443/x')).toBe('https://www.safeharbours.ca:8443/x');
+    expect(siteLink('https://user:pw@www.safeharbours.ca/x')).toBe('https://user:pw@www.safeharbours.ca/x');
+    expect(uploadPlace('https://www.safeharbours.ca:8443/wp-content/uploads/2026/05/a.jpg')).toBeNull();
+  });
+
   it('never turn a link into one that leaves the site', () => {
     // Repeated slashes or a backslash after the host would read as another host.
     expect(siteLink('https://www.safeharbours.ca//evil.example/x')).toBe('/evil.example/x');
@@ -64,7 +71,8 @@ describe('the article text', () => {
   });
 
   it('keeps a link\'s query string exactly, including names that look like HTML codes', () => {
-    const out = cleanBody('<p><a href="https://www.example.org/x?a=1&amp;copy=2&amp;region=on">x</a></p>').html;
+    // Written as WordPress often does, with a bare "&": "&copy" and "&region" are not codes here.
+    const out = cleanBody('<p><a href="https://www.example.org/x?a=1&copy=2&region=on">x</a></p>').html;
     expect(out).toContain('href="https://www.example.org/x?a=1&amp;copy=2&amp;region=on"');
   });
 
@@ -74,11 +82,21 @@ describe('the article text', () => {
       '<p><code>href="&lt;img src=x onerror=alert(1)&gt;"</code></p>',
       '<p>href="&lt;script&gt;alert(1)&lt;/script&gt;"</p>',
       '<p><a title="x" href="&quot;&gt;&lt;img src=x onerror=alert(1)&gt;">a</a></p>',
+      '<p><span title="<a href=\'x\'><b>injected</b>">text</span></p>',
+      '<p><a title="a href=\'x\' b href=\'https://evil.example\'" href="/real">ok</a></p>',
+      '<p><a title=\'a href="&#39;"><b>injected</b>\' href="/real">ok</a></p>',
     ]) {
       const out = cleanBody(html).html;
       // The words may stay, as escaped text; no tag or attribute may come back.
       expect(out, html).not.toMatch(/<img|<script/i);
       expect(out, html).not.toMatch(/<[^>]*\sonerror\s*=/i);
+      expect(out, html).not.toMatch(/<b>injected|evil\.example/);
+    }
+  });
+
+  it('finds links in any shape WordPress writes them', () => {
+    for (const html of ['<p><a title="a > b" href="https://www.safeharbours.ca/x/">t</a></p>', '<p><a class="btn"href="https://www.safeharbours.ca/x/">t</a></p>', '<p><a href=https://www.safeharbours.ca/x/>t</a></p>']) {
+      expect(cleanBody(html).html, html).toContain('href="/x"');
     }
   });
 
@@ -105,9 +123,9 @@ describe('the article text', () => {
     expect(r.warnings.join(' ')).toMatch(/wrapper/);
   });
 
-  it('lists the links to this site\'s top level that are not articles', () => {
-    const r = cleanBody('<p><a href="https://www.safeharbours.ca/old-article/">a</a> <a href="/our-story/">b</a> <a href="/resources/x/">c</a> <a href="/known/">d</a></p>', '', new Set(['known']));
-    expect(r.rootLinks.sort()).toEqual(['/old-article', '/our-story']);
+  it('lists the paths of the links to this site, for checking', () => {
+    const r = cleanBody('<p><a href="https://www.safeharbours.ca/old-article/">a</a> <a href="/our-story/#x">b</a> <a href="/resources/x/">c</a> <a href="/known/">d</a> <a href="https://www.ontario.ca/">e</a></p>', '', new Set(['known']));
+    expect(r.siteLinks.sort()).toEqual(['/old-article', '/our-story', '/resources/known', '/resources/x'].sort());
   });
 
   it('says so when it leaves out a picture inside the text', () => {

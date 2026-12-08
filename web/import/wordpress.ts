@@ -16,16 +16,17 @@
 // changes in the console only after that last run.
 //
 // See docs/plans/wordpress-migration.md, web/db/README.md and import/articles.ts.
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MAX_STATEMENT, PICTURE_TYPES, draftSql, plainText, toDrafts, uploadPlace, type WpPost } from './articles.ts';
+import { MAX_STATEMENT, PICTURE_TYPES, draftSql, isImportableSlug, plainText, toDrafts, uploadPlace, type WpPost } from './articles.ts';
 
 const SITE = 'https://www.safeharbours.ca';
 const HEADERS = { 'user-agent': 'Mozilla/5.0 (compatible; site-import)', accept: 'application/json' };
 // The live site's robots file asks for a pause between requests.
 const PAUSE_MS = 3000;
 const TIMEOUT_MS = 30_000;
+const PER_PAGE = 100;
 /** The web/ folder, whichever folder the script is run from. */
 const WEB = fileURLToPath(new URL('..', import.meta.url));
 
@@ -39,10 +40,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function getList(path: string): Promise<unknown[]> {
   const res = await fetch(`${SITE}${path}`, { headers: HEADERS, redirect: 'error', signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!res.ok) throw new Error(`${path}: the WordPress site answered ${res.status}`);
-  const pages = Number(res.headers.get('x-wp-totalpages') ?? '1');
-  if (pages > 1) throw new Error(`${path}: WordPress has more than one page of results; this import reads only the first. Nothing was written.`);
   const data: unknown = await res.json();
   if (!Array.isArray(data)) throw new Error(`${path}: WordPress did not answer with a list`);
+  // WordPress says how many pages the list has. Without that, a full first page may mean there is more.
+  const header = res.headers.get('x-wp-totalpages');
+  const pages = header === null ? (data.length >= PER_PAGE ? Number.NaN : 1) : Number(header);
+  if (!(pages <= 1)) throw new Error(`${path}: WordPress may have more than one page of results; this import reads only the first. Nothing was written.`);
   return data as unknown[];
 }
 
@@ -56,8 +59,12 @@ async function download(url: string, file: string): Promise<void> {
   if (bytes.length === 0) throw new Error(`${url}: the picture came back empty`);
   mkdirSync(dirname(file), { recursive: true });
   const partial = `${file}.partial`;
-  writeFileSync(partial, bytes);
-  renameSync(partial, file);
+  try {
+    writeFileSync(partial, bytes);
+    renameSync(partial, file);
+  } finally {
+    rmSync(partial, { force: true });
+  }
 }
 
 async function main(): Promise<void> {
@@ -73,14 +80,15 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  const posts = (await getList('/wp-json/wp/v2/posts?per_page=100&status=publish&_embed=wp:featuredmedia')) as WpPostEmbedded[];
+  const posts = (await getList(`/wp-json/wp/v2/posts?per_page=${PER_PAGE}&status=publish&_embed=wp:featuredmedia`)) as WpPostEmbedded[];
   await sleep(PAUSE_MS);
-  const categories = (await getList('/wp-json/wp/v2/categories?per_page=100')) as WpCategory[];
+  const categories = (await getList(`/wp-json/wp/v2/categories?per_page=${PER_PAGE}`)) as WpCategory[];
 
   // Each article's picture: kept under the same year/month path as on WordPress.
   const heroByMedia = new Map<number, string>();
   let downloaded = 0;
   for (const p of posts) {
+    if (!isImportableSlug(p.slug)) continue; // not imported (toDrafts says so); don't fetch its picture
     const media = p._embedded?.['wp:featuredmedia']?.[0];
     if (!media?.source_url) continue;
     const place = uploadPlace(media.source_url);
@@ -100,13 +108,18 @@ async function main(): Promise<void> {
 
   // WordPress hands category names over HTML-encoded ("Costs &amp; Support").
   const names = new Map(categories.map((c) => [c.id, plainText(c.name)]));
-  // A top-level link is fine when this site has a page file for it.
-  const isPage = (path: string) => path === '/' || existsSync(resolve(WEB, `src/pages${path}.astro`)) || existsSync(resolve(WEB, `src/pages${path}/index.astro`));
-  const { drafts, warnings } = toDrafts(posts, names, heroByMedia, isPage);
+  // A link to this site is fine when the site has a file, or a page file, for it.
+  const isServed = (path: string) => {
+    if (path === '/') return true;
+    if (path.startsWith('/assets/')) return existsSync(resolve(WEB, `public${decodeURI(path)}`));
+    return existsSync(resolve(WEB, `src/pages${path}.astro`)) || existsSync(resolve(WEB, `src/pages${path}/index.astro`));
+  };
+  const { drafts, warnings } = toDrafts(posts, names, heroByMedia, isServed);
   const now = new Date().toISOString();
   const statements = drafts.map((d) => draftSql(d, now));
   for (const [i, s] of statements.entries()) {
-    if (s.length > MAX_STATEMENT) warnings.push(`${drafts[i].slug}: its text is too long for one database statement (${s.length} characters); applying the file will fail on it`);
+    const bytes = Buffer.byteLength(s, 'utf8');
+    if (bytes > MAX_STATEMENT) warnings.push(`${drafts[i].slug}: its text is too long for one database statement (${bytes} bytes); applying the file will fail on it`);
   }
   const lines = [
     `-- Article drafts imported from ${SITE} on ${now}.`,
