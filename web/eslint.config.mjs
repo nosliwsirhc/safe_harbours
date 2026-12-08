@@ -54,9 +54,9 @@ export default tseslint.config(
     },
   },
 
-  // Node-side config + build/migration scripts.
+  // Node-side config files.
   {
-    files: ['*.config.mjs', 'scripts/**', 'db/**/*.mjs'],
+    files: ['*.config.mjs'],
     languageOptions: { globals: globals.node },
   },
 );

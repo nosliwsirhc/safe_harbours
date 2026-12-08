@@ -324,28 +324,6 @@ export async function getBlocksForView(page: string, slot: string, preview: bool
   return getBlocks(page, slot, 'published');
 }
 
-function parseHero(b: Block | undefined): Hero | null {
-  if (!b) return null;
-  try {
-    const d = JSON.parse(b.body) as Partial<Hero>;
-    return { lead: d.lead ?? '', heading: d.heading ?? '', intro: d.intro ?? '', bg: d.bg ?? '' };
-  } catch {
-    return null;
-  }
-}
-
-/** A page's hero in a given state. */
-export async function getHero(page: string, state: State = 'published'): Promise<Hero | null> {
-  const blocks = await getBlocks(page, 'hero', state);
-  return parseHero(blocks.find((x) => x.kind === 'hero') ?? blocks[0]);
-}
-
-/** A page's hero for rendering (draft-or-published in preview, else published). */
-export async function getHeroForView(page: string, preview: boolean): Promise<Hero | null> {
-  const blocks = await getBlocksForView(page, 'hero', preview);
-  return parseHero(blocks.find((x) => x.kind === 'hero') ?? blocks[0]);
-}
-
 /**
  * Replace every block in a (page, slot, state) with the supplied list, in order.
  * Positions come from array index. The admin always writes the 'draft' state.

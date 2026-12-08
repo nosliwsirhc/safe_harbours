@@ -41,9 +41,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      # --ignore-scripts skips sharp's native postinstall (sharp is pulled in
-      # transitively by astro/@astrojs/cloudflare; it fails to build here and the
-      # build doesn't need it — images are served as-is via passthroughImageService).
+      # --ignore-scripts: the build works without running any package's install
+      # step (the tools that have one ship their binaries as platform packages).
       - name: Install dependencies
         working-directory: web
         run: npm ci --ignore-scripts

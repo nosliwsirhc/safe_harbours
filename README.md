@@ -1,40 +1,48 @@
 # Safe Harbours
 
-Website for **Safe Harbours Family Treatment Homes**, an Ontario treatment foster
-care agency — migrated from WordPress to [Astro 7](https://astro.build) and hosted
-on **Cloudflare Workers**. Live at **https://www.safeharbours.ca**.
+A rebuild of the website for **Safe Harbours Family Treatment Homes**, an Ontario
+treatment foster care agency, as an [Astro 7](https://astro.build) app for
+Cloudflare Workers.
 
-The app lives in [`web/`](./web). It's a mostly-static, prerendered site with two
-on-demand Worker endpoints (the contact form and newsletter signup). The page
-chrome and the resource articles are Astro components; a handful of "marketing"
-pages are still served from captured WordPress markup.
+**This site is not live.** https://www.safeharbours.ca is still served by the
+original WordPress site (on WP Engine), which remains the source of truth for
+content. This repository holds a copy captured in June 2026 plus an editing
+console; the remaining WordPress functionality is being moved over before any
+cutover.
+
+## What is in here
+
+| Folder | What it is |
+|---|---|
+| [`web/`](./web) | The site: public pages rendered on demand from a database (Cloudflare D1), an editing console at `/admin`, and the contact and newsletter endpoints. |
+| [`jobs-sync/`](./jobs-sync) | A small separate Worker that copies job postings from SharePoint into the same database for the careers board. |
+| [`docs/`](./docs) | Guides and plans (below). |
 
 ## Documentation
 
-- **[`web/README.md`](./web/README.md)** — the full architecture guide: how pages
-  render, the navigation/article components, **how the forms & newsletter work**,
-  the image pipeline, CSS, redirects, build/deploy, and common maintenance tasks.
-  **Start here.**
-- **[`docs/go-live.md`](./docs/go-live.md)** — DNS cutover + rollback runbook.
-- **[`docs/componentization-plan.md`](./docs/componentization-plan.md)** — the plan
-  behind the WordPress-mirror → components refactor.
+- **[`web/README.md`](./web/README.md)** — how the site is put together. Start here.
+- **[`docs/cms.md`](./docs/cms.md)** — the editing console: storage, the list of section types, how saving and publishing work.
+- **[`docs/marketing-guide.md`](./docs/marketing-guide.md)** — the plain-language guide for people who edit the site.
+- **[`docs/plans/`](./docs/plans)** — design records with the owner's decisions.
+- **[`docs/archive/`](./docs/archive)** — finished or abandoned plans, kept for history. Not current.
+- **[`AGENTS.md`](./AGENTS.md)** — working rules for coding agents in this repository.
 
 ## Quick start
 
 ```bash
 cd web
-npm install --ignore-scripts   # sharp's native build is skipped (not needed); see web/README §10
-npm run dev                    # http://localhost:4321
+npm ci --ignore-scripts
+cp .dev.vars.example .dev.vars      # set ADMIN_TOKEN to anything for local sign-in
+db/seed-remote.sh --local           # table definitions + sample content, local database only
+npm run dev                         # http://localhost:4321  (admin at /admin)
+npm test                            # unit tests
 ```
 
-## Deploy
+`web/db/README.md` explains the seed script. Without the seed step every page is blank.
 
-Push to `main` → `.github/workflows/deploy.yml` builds `web/` and runs
-`wrangler deploy` to the `safe-harbours-web` Worker.
+## Deploys
 
-- **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN` (Workers Scripts:Edit),
-  `CLOUDFLARE_ACCOUNT_ID`, `PUBLIC_TURNSTILE_SITE_KEY`.
-- **Worker secrets** (`cd web && npx wrangler secret put …`): `RESEND_TOKEN`,
-  `TURNSTILE_SECRET_KEY`, optional `CONTACT_TO` / `CONTACT_FROM`.
-
-See [`web/README.md`](./web/README.md) for everything else.
+A push to `main` runs `.github/workflows/deploy.yml` (and `deploy-jobs-sync.yml`
+when `jobs-sync/` changes), which build and run `wrangler deploy`. **Deploys are
+currently off:** the `CLOUDFLARE_API_TOKEN` secret in GitHub is no longer valid,
+so those runs fail at sign-in. Nothing reaches Cloudflare until it is replaced.

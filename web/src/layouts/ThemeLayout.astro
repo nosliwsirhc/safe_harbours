@@ -1,7 +1,9 @@
 ---
-// Renders a faithfully-mirrored WordPress-theme page. Reads the captured
-// markup/styles produced by scripts/mirror.mjs (in _mirror/) and emits the
-// page verbatim, self-hosting the theme CSS/JS + assets under /wp/.
+// The public page shell: <head>, header, footer, off-canvas menu, tags and the
+// consent banner, around the page's own content (passed as the default slot).
+// The look comes from the WordPress theme's CSS and JS, self-hosted under
+// /assets/theme, so each page still carries that theme's body class and
+// stylesheet list. Those per-page settings live in _mirror/<name>.meta.json.
 import { site } from '../data/site';
 import ConsentBanner from '../components/ConsentBanner.astro';
 import SiteHead from '../components/SiteHead.astro';
@@ -35,10 +37,8 @@ const pixels = safeMarketingPixels(settings.marketing_pixels);
 // by the API handlers, not needed client-side.
 const formConversions = safeFormConversions(settings.form_conversions);
 
-// Inline the per-page <main> content at BUILD time (Vite ?raw) — the Cloudflare
-// prerender runtime has no node:fs, so we can't read files at render time. The
-// surrounding chrome (head styles, header, footer, off-canvas) is now composed
-// from components rather than injected as a blob.
+// Per-page settings captured from the WordPress theme: description, body class
+// and stylesheet list. Loaded at build time (the Workers runtime has no node:fs).
 interface MirrorMeta {
   title?: string;
   description?: string;
@@ -46,27 +46,23 @@ interface MirrorMeta {
   bodyClass?: string;
   script: string;
 }
-const mains = import.meta.glob('../../_mirror/*.main.html', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const metas = import.meta.glob('../../_mirror/*.meta.json', { import: 'default', eager: true }) as Record<string, MirrorMeta>;
 
 interface Props {
-  name: string;            // mirror basename, e.g. "home"
+  name: string;            // which _mirror/<name>.meta.json to use, e.g. "home"
   title?: string;
   description?: string;
   noindex?: boolean;       // emit <meta robots noindex> (campaign pages default to this)
 }
 const { name, title, description, noindex } = Astro.props;
 
-const mainHtml = mains[`../../_mirror/${name}.main.html`] ?? '';
 const meta = metas[`../../_mirror/${name}.meta.json`];
 if (!meta) {
-  throw new Error(
-    `ThemeLayout: no mirror found for "${name}". Expected _mirror/${name}.main.html + .meta.json.`
-  );
+  throw new Error(`ThemeLayout: no page settings found for "${name}". Expected _mirror/${name}.meta.json.`);
 }
 
-// Site key for the mirrored Cloudflare Turnstile widgets (forms-bridge applies
-// it to the .cf-turnstile containers so it matches the Worker's secret).
+// Site key for the Cloudflare Turnstile widgets (forms.js applies it to the
+// .cf-turnstile containers so it matches the Worker's secret).
 const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
 
 // Content-hash the theme assets we iterate on so an edit busts the 1-day cache
@@ -167,7 +163,7 @@ const orgSchema = {
         <SiteHeader path={cleanPath} />
         <main class="site-content">
           <div id="content" class="site-content__start">
-            {Astro.slots.has('default') ? <slot /> : <Fragment set:html={mainHtml} />}
+            <slot />
           </div>
         </main>
         <SiteFooter path={cleanPath} />

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
-import { saveArticleDraft, deleteArticle, getArticle, getArticleStrict, uniqueSlug, slugify, type Article } from '../../../lib/articles';
+import { saveArticleDraft, deleteArticle, getArticleStrict, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
 
@@ -107,13 +107,6 @@ export const POST: APIRoute = async ({ request }) => {
       return json({ ok: false, error: 'Could not delete. Please try again.' }, 500);
     }
     return json({ ok: true });
-  }
-
-  if (action === 'exists') {
-    const slug = str(payload.slug);
-    const a = await getArticle(slug, 'draft');
-    const p = await getArticle(slug, 'published');
-    return json({ ok: true, exists: Boolean(a ?? p) });
   }
 
   return json({ ok: false, error: 'Unknown action' }, 400);

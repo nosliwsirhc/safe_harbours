@@ -1,3 +1,5 @@
+> **Archived, 8 December 2026.** Written before the editing console existed and never run. The site has not gone live; the live domain is still WordPress. A new cutover plan will replace this. Kept for history; do not follow it as instructions. Start from the [README](../../README.md).
+
 # Go-live runbook — Safe Harbours (Astro on Cloudflare Workers)
 
 Cutover from the old WordPress site (WP Engine) to the Astro Worker.

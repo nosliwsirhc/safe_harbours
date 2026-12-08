@@ -1,4 +1,4 @@
-# Self-hosted CMS — architecture & operations
+# The editing console — architecture & operations
 
 A self-hosted editing console that lets non-technical staff run the site — edit
 pages, launch campaign landing pages, manage redirects, configure analytics /
@@ -6,12 +6,12 @@ marketing pixels, and set per-form conversions — **without WordPress, without 
 third-party CMS, and without a redeploy.** It reuses the careers→D1→SSR pattern
 already in the repo.
 
-> **Marketing/editor docs:** see [`docs/marketing-guide.md`](docs/marketing-guide.md)
+> **Marketing/editor docs:** see [`marketing-guide.md`](marketing-guide.md)
 > for the plain-language, task-oriented guide. This file is the engineering view.
 
-> This started as a spike (hence the filename). It's now the production CMS — the
-> original spike limitations (no drafts, shared password, build-time tags) are all
-> resolved; see the history below.
+> **Status:** built, not live. The live domain is still WordPress; this console
+> has never been used on real content. File paths below are under `web/src/`
+> unless they start with `web/` or `public/`.
 
 ## What an editor can do (`/admin`, behind Cloudflare Access)
 
@@ -144,12 +144,14 @@ cp .dev.vars.example .dev.vars          # set ADMIN_TOKEN to anything (local pas
 npx wrangler d1 execute safeharbours-jobs --local --file=db/content-schema.sql
 npx wrangler d1 execute safeharbours-jobs --local --file=db/pages-schema.sql
 npx wrangler d1 execute safeharbours-jobs --local --file=db/redirects-schema.sql
-db/seed-remote.sh --local               # seed the page content
+db/seed-remote.sh --local               # seed the page content (deletes local drafts)
 npm run dev                             # auth + D1 (use astro preview for the edge Cache API)
 ```
 
-Sign in at `/admin` with your `ADMIN_TOKEN` (locally) — production uses Cloudflare
-Access (SSO), so `lib/admin.ts`'s password path is inert there.
+Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production is meant to use
+Cloudflare Access (single sign-on). The password path is **not** switched off by
+that: it works wherever an `ADMIN_TOKEN` secret is set, so leave that secret
+unset in production.
 
 ## Deploying changes
 
@@ -174,12 +176,3 @@ Access (SSO), so `lib/admin.ts`'s password path is inert there.
   trends instead. Revisit when traffic justifies the formal framework.
 - **Campaign pages in the main nav.** They're standalone + out-of-nav by default
   (`in_nav` column exists but isn't wired into navigation yet).
-- **A dynamic sitemap for campaign pages.** They default to `noindex`; indexable
-  ones aren't auto-added to `@astrojs/sitemap` (build-time) — a follow-up.
-
-## History (spike → production)
-
-`f4f7373` editable pages + articles · `4356efa`/`2e807aa`/`7e02492` edge caching +
-flush · `534d3f0` analytics/Consent Mode v2 · `1c9e381`/`5c25d99`/`1c7a5bf`
-Cloudflare Access · campaign pages, redirects, pixels, conversions, the `gtm_id`
-XSS fix, and the write-handler hardening (the "marketing gaps" series).
