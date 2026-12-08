@@ -8,6 +8,7 @@
 // the GA4 rules, thank-you URLs as same-origin paths (reusing the redirect
 // validator, NOT sanitizeUrl — same open-redirect reasoning).
 import { isSameOriginTarget } from './redirect-target';
+import { FOSTER_PARENT_ROLE } from './enquiry';
 
 export interface FormDef {
   key: string; // the form's data-role (contact) or data-source (subscribe) — the config key
@@ -20,7 +21,7 @@ export interface FormDef {
 // what the API handlers receive as `role` (contact) / `source` (subscribe).
 export const FORMS: FormDef[] = [
   { key: 'Website contact', label: 'Contact / message form', endpoint: '/api/contact', defaultEvent: 'generate_lead' },
-  { key: 'Recruitment: Foster Parents', label: 'Foster parent enquiry', endpoint: '/api/contact', defaultEvent: 'generate_lead' },
+  { key: FOSTER_PARENT_ROLE, label: 'Foster parent enquiry', endpoint: '/api/contact', defaultEvent: 'generate_lead' },
   { key: 'Newsletter (footer)', label: 'Newsletter signup (footer)', endpoint: '/api/subscribe', defaultEvent: 'sign_up' },
   { key: 'Resources sign-up', label: 'Resources newsletter signup', endpoint: '/api/subscribe', defaultEvent: 'sign_up' },
 ];

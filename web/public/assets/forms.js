@@ -63,9 +63,19 @@
   function validate(form) {
     var errs = [];
     var inputs = form.querySelectorAll('input[name], textarea[name], select[name]');
+    var groups = {};
     for (var i = 0; i < inputs.length; i++) {
       var el = inputs[i];
       if (el.type === 'hidden' || el.name === 'company' || el.name === 'hp' || el.name === 'cf-turnstile-response') continue;
+      // A yes/no question: one answer per group, checked once, on its first button.
+      if (el.type === 'radio') {
+        if (groups[el.name]) continue;
+        groups[el.name] = true;
+        if (el.hasAttribute('required') && !form.querySelector('input[type="radio"][name="' + el.name + '"]:checked')) {
+          errs.push({ el: el, msg: 'Please choose Yes or No' });
+        }
+        continue;
+      }
       var v = String(el.value || '').trim();
       if (el.hasAttribute('required') && !v) { errs.push({ el: el, msg: 'Required' }); continue; }
       if (v && (el.type === 'email' || el.name === 'email') && !isValidEmail(v)) { errs.push({ el: el, msg: 'Enter a valid email address' }); continue; }
@@ -87,13 +97,14 @@
         token: token,
       };
     }
-    var msg = get('msg');
-    var city = get('city');
-    if (city) msg = 'Closest major city/region: ' + city + (msg ? '\n\n' + msg : '');
-    return {
-      first: get('first'), last: get('last'), email: get('email'), phone: get('phone'),
-      role: form.getAttribute('data-role') || 'Website contact', msg: msg, hp: hp, token: token,
+    var payload = {
+      first: get('first'), last: get('last'), email: get('email'), phone: get('phone'), city: get('city'),
+      role: form.getAttribute('data-role') || 'Website contact', msg: get('msg'), hp: hp, token: token,
     };
+    // Yes/no answers ("yes" or "no"), by question; an unanswered one is left out.
+    var chosen = form.querySelectorAll('input[type="radio"]:checked');
+    for (var r = 0; r < chosen.length; r++) payload[chosen[r].name] = chosen[r].value;
+    return payload;
   }
 
   function showSuccess(form, msg) {

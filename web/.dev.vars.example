@@ -18,6 +18,14 @@ RESEND_TOKEN=
 CONTACT_TO=info@safeharbours.ca
 CONTACT_FROM=Safe Harbours <noreply@safeharbours.ca>
 
+# FileDrop: a signed copy of each contact and foster-parent enquiry (lib/filedrop.ts).
+# Off while FILEDROP_ENQUIRY_KEY is unset. FileDrop gives the key (whsec_...) and
+# its address (no path). ALERT_TO (comma-separated) is told when an enquiry
+# doesn't reach FileDrop; without it, CONTACT_TO is. Production: Worker secrets.
+# FILEDROP_URL=
+# FILEDROP_ENQUIRY_KEY=
+# ALERT_TO=
+
 # The /admin password for local work (a single shared secret). Production signs
 # in through Cloudflare Access; once that is configured the password is refused.
 ADMIN_TOKEN=change-me-to-a-long-random-string

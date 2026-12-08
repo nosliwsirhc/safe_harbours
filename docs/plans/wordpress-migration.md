@@ -106,7 +106,8 @@ One pull request each.
 1. Remove the SharePoint job code; record this plan. *(this pull request)*
 2. The redirect screen's input checks (issue #61, #63).
 3. The content import.
-4. Forms: the screening questions, and the copy to FileDrop.
+4. Forms: the screening questions, and the copy to FileDrop (off until the
+   owner sets FileDrop's key on the Worker).
 5. Job pages and the application form. Waits on FileDrop's rules for a job
    application and its résumé.
 6. Tracking settings, the article layout, the feed and the "page not found" page.
