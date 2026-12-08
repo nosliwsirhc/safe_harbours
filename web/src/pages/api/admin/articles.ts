@@ -3,13 +3,12 @@ import { isAuthed } from '../../../lib/admin';
 import { saveArticleDraft, deleteArticle, getArticleStrict, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
+import { todayInOrg } from '../../../lib/dates';
+import { json } from '../../../lib/json-response';
 
 // Article authoring writes. The admin editor posts JSON (same-origin, so safe
 // from cross-site forms). Everything is sanitized per field before it touches D1.
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -31,7 +30,7 @@ function cleanArticle(slug: string, raw: Record<string, unknown>, storedBodies: 
     thumbnail: sanitizeUrl(str(raw.thumbnail)),
     excerpt: toPlainText(str(raw.excerpt)),
     author: toPlainText(str(raw.author)) || 'Safe Harbours',
-    date: new Date(str(raw.date) || new Date().toISOString().slice(0, 10)),
+    date: new Date(str(raw.date) || todayInOrg()),
     category: toPlainText(str(raw.category)),
     related,
     indexOrder: order !== null && Number.isNaN(order) ? null : order,
@@ -55,7 +54,8 @@ export const POST: APIRoute = async ({ request }) => {
 
   if (action === 'create') {
     const title = toPlainText(str(payload.title)) || 'Untitled article';
-    const today = new Date().toISOString().slice(0, 10);
+    // Today in Ontario, not in UTC: after 7 or 8 in the evening UTC is already tomorrow.
+    const today = todayInOrg();
     try {
       const slug = await uniqueSlug(slugify(title));
       await saveArticleDraft({

@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { saveRedirect, deleteRedirect, wouldCreateCycle } from '../../../lib/redirects';
 import { isRedirectableFrom, isSameOriginTarget, normalizePath } from '../../../lib/redirect-target';
+import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven redirects. POST adds/updates a redirect;
 // DELETE removes one. Mirrors the admin-write hardening: validate every value,
@@ -9,9 +10,6 @@ import { isRedirectableFrom, isSameOriginTarget, normalizePath } from '../../../
 // same-origin here (NOT via sanitizeUrl) so the admin can't become an open
 // redirect, and loops are rejected at write time.
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);

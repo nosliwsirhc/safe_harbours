@@ -4,15 +4,13 @@ import { setSettings } from '../../../lib/content';
 import { validatePixels } from '../../../lib/pixel-ids';
 import { isGa4Id, isGtmId } from '../../../lib/tag-ids';
 import { validateFormConversions } from '../../../lib/form-conversions';
+import { json } from '../../../lib/json-response';
 
 // On-demand: save the site-wide settings (Google tag ids + marketing pixels). JSON
 // in, JSON out, so the Settings screen can autosave the same way the page editor
 // does. Marketing-pixel IDs are validated before storage (they're injected into
 // the page) — a malformed ID is rejected with a clear message, never stored.
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);

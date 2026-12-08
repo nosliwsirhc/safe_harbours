@@ -1,6 +1,9 @@
 import { defineMiddleware } from 'astro:middleware';
+import type { APIContext, MiddlewareNext } from 'astro';
 import { publicCacheKey } from './lib/cache-key';
 import { lookupRedirect } from './lib/redirects';
+import { isAuthed } from './lib/admin';
+import { adminGate } from './lib/admin-gate';
 
 // Edge caching for the server-rendered public pages.
 //
@@ -14,6 +17,7 @@ import { lookupRedirect } from './lib/redirects';
 //   - Only GET responses that are 200 text/html and carry no Set-Cookie are
 //     stored (so nothing per-user is ever cached).
 //   - /admin and /api are never cached and are marked `private, no-store`.
+//     The admin area's sign-in check also lives here (lib/admin-gate.ts).
 //   - /media manages its own (immutable) caching in its route.
 //   - The Cache API is per-data-centre. Publishing flushes the affected paths
 //     (lib/cache.ts); without the optional global purge, a data centre that
@@ -24,12 +28,21 @@ const EDGE_TTL = 60; // seconds a rendered page stays cached in a data centre
 // public path like /apiary isn't accidentally forced private.
 const isPrivate = (pathname: string): boolean => /^\/(admin|api)(\/|$)/.test(pathname);
 
-export const onRequest = defineMiddleware(async (context, next) => {
+async function handle(context: APIContext, next: MiddlewareNext): Promise<Response> {
   const { request, locals } = context;
   const url = new URL(request.url);
 
   // Editor + API routes: dynamic and/or authed — never cache, anywhere.
   if (isPrivate(url.pathname)) {
+    // The one sign-in check for the whole admin area. Each admin page and
+    // endpoint also checks for itself; this is what protects one that forgets.
+    const gate = adminGate(url.pathname);
+    if (gate !== 'open' && !(await isAuthed(request))) {
+      const headers = { 'Cache-Control': 'private, no-store' };
+      return gate === 'api'
+        ? new Response(JSON.stringify({ ok: false, error: 'Unauthorized' }), { status: 401, headers: { ...headers, 'content-type': 'application/json' } })
+        : new Response(null, { status: 302, headers: { ...headers, Location: '/admin/login' } });
+    }
     const res = await next();
     res.headers.set('Cache-Control', 'private, no-store');
     return res;
@@ -52,15 +65,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
   }
 
-  // Authed editors and draft previews must NEVER be cached, nor served a cached
-  // copy: the admin preview loads the public page with `?preview=1` and renders
-  // the unpublished draft, so caching it would (a) show editors a stale draft and
-  // (b) leak that draft to anyone who hits the guessable preview URL. Bypassing
-  // for the admin cookie also means editors always see live published content the
-  // instant they publish, with no flush needed on their side.
-  const authed = (request.headers.get('cookie') ?? '').includes('sh_admin=');
-  const isPreview = url.searchParams.has('preview');
-  if (authed || isPreview) {
+  // A signed-in editor is never served a cached copy and never fills the cache:
+  // the editor's preview loads the public page with `?preview=1` and shows the
+  // unpublished draft, and editors should see a publish at once. The sign-in is
+  // verified (only when a sign-in cookie is present, so visitors cost nothing):
+  // a made-up cookie, or `?preview` from someone not signed in, gets the cached
+  // published page like any other visit.
+  const mayBeEditor = /(?:^|;\s*)(?:sh_admin|CF_Authorization)=/.test(request.headers.get('cookie') ?? '');
+  if (mayBeEditor && (await isAuthed(request))) {
     const res = await next();
     res.headers.set('Cache-Control', 'private, no-store');
     return res;
@@ -71,7 +83,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const cache = (globalThis.caches as unknown as { default?: Cache } | undefined)?.default;
 
   // Only public GET page requests are edge-cacheable (/media caches itself).
-  if (!cache || request.method !== 'GET' || url.pathname.startsWith('/media')) {
+  if (!cache || request.method !== 'GET' || /^\/media(\/|$)/.test(url.pathname)) {
     return next();
   }
 
@@ -121,4 +133,23 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // caching is best-effort — never let it break the response
   }
   return res;
-});
+}
+
+// Sent with every page and endpoint: don't guess content types, don't let another
+// site put these pages in a frame (the editor's own preview frame is same-site),
+// and send only the site's address, not the full URL, to other sites.
+function withSecurityHeaders(res: Response): Response {
+  let out = res;
+  try {
+    out.headers.set('X-Content-Type-Options', 'nosniff');
+  } catch {
+    // A response passed straight through from a fetch has read-only headers: copy it.
+    out = new Response(res.body, res);
+    out.headers.set('X-Content-Type-Options', 'nosniff');
+  }
+  out.headers.set('X-Frame-Options', 'SAMEORIGIN');
+  out.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  return out;
+}
+
+export const onRequest = defineMiddleware(async (context, next) => withSecurityHeaders(await handle(context, next)));

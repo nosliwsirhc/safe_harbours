@@ -53,8 +53,8 @@ jobs:
           # Public Turnstile site key — baked into the client HTML at build time.
           # It's a public value (visible in page source), but it's stored as a
           # GitHub Actions secret named PUBLIC_TURNSTILE_SITE_KEY, so read it
-          # from secrets. Without it, the form uses Cloudflare's always-pass
-          # TEST key.
+          # from secrets. Without it the forms show no spam check and say they
+          # are unavailable (they do not fall back to a test key).
           PUBLIC_TURNSTILE_SITE_KEY: ${{ secrets.PUBLIC_TURNSTILE_SITE_KEY }}
         run: npm run build
 

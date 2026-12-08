@@ -1,19 +1,17 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { getPageStrict, savePageDraft, deletePage, type Page } from '../../../lib/landing-pages';
-import { isValidCampaignSlug } from '../../../lib/reserved-slugs';
+import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
+import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven campaign pages. POST saves the DRAFT (create
 // or update — metadata and/or blocks); DELETE removes the page entirely. Mirrors
 // the admin-write hardening: validate every editor-authored value that gets
 // rendered/injected, and never let a D1 write throw uncaught.
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
@@ -25,7 +23,7 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
 
-  const slug = (payload.slug ?? '').trim().toLowerCase();
+  const slug = normalizeSlug(typeof payload.slug === 'string' ? payload.slug : '');
   // The slug becomes a live URL — reject reserved/malformed values up front (this
   // also stops a page being authored onto an app route or asset prefix).
   if (!isValidCampaignSlug(slug)) {
@@ -85,7 +83,9 @@ export const DELETE: APIRoute = async ({ request }) => {
   } catch {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
-  const slug = (payload.slug ?? '').trim().toLowerCase();
+  // Deleting takes the address exactly as stored (lowercased), so a page saved
+  // with a stray slash by an older version can still be removed.
+  const slug = typeof payload.slug === 'string' ? payload.slug.trim().toLowerCase() : '';
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {

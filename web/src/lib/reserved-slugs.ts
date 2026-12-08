@@ -9,8 +9,16 @@
 // so a campaign page can never sit where a redirect or static asset is expected.
 import { EDITABLE_PAGES } from './pages';
 
-const norm = (slug: string): string =>
-  slug.trim().toLowerCase().replace(/^\/+/, '').replace(/\/+$/, '');
+/**
+ * A web address as typed, in the form it is checked and stored in: lowercase,
+ * no spaces around it, no slash at either end. Store what this returns, never
+ * the raw text: an address saved with its leading slash matches no route, so the
+ * page could be neither opened nor deleted.
+ */
+export function normalizeSlug(slug: string): string {
+  return slug.trim().toLowerCase().replace(/^\/+/, '').replace(/\/+$/, '');
+}
+const norm = normalizeSlug;
 
 // First-path-segment prefixes that belong to the app, assets, or system routes.
 // A slug under any of these is reserved no matter how deep it goes.
@@ -71,10 +79,11 @@ export function isReservedSlug(slug: string): boolean {
   return RESERVED_PREFIXES.has(firstSegment);
 }
 
-// A campaign slug an editor may create. Lowercase, segments of [a-z0-9-], one or
-// more segments separated by single slashes — matches the look of the site's
-// existing URLs and can't smuggle in "..", encoded chars, or a leading slash.
-const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+// A campaign slug an editor may create: lowercase words of [a-z0-9] joined by
+// single dashes, in ONE part. No slash inside: the editor's own address is
+// /admin/pages/<slug>, which can only hold one part, so a page at "a/b" could be
+// created but never opened again. It also can't smuggle in ".." or encoded chars.
+const SLUG_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** True if `slug` is a well-formed, non-reserved campaign slug. */
 export function isValidCampaignSlug(slug: string): boolean {

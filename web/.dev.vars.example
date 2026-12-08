@@ -4,9 +4,9 @@
 # Cloudflare Turnstile (https://dash.cloudflare.com -> Turnstile):
 #   PUBLIC_TURNSTILE_SITE_KEY is exposed to the browser (the widget).
 #   TURNSTILE_SECRET_KEY is server-only.
-# Leave these two commented out locally to use Cloudflare's always-pass TEST
-# keys. (An empty value is not the same as unset: the endpoints would then send
-# an empty secret and every form would fail verification.)
+# Leave these two commented out locally: `npm run dev` then uses Cloudflare's
+# always-pass TEST pair. A deployed site never does; without its keys it
+# refuses the forms.
 # PUBLIC_TURNSTILE_SITE_KEY=
 # TURNSTILE_SECRET_KEY=
 
@@ -18,6 +18,6 @@ RESEND_TOKEN=
 CONTACT_TO=info@safeharbours.ca
 CONTACT_FROM=Safe Harbours <noreply@safeharbours.ca>
 
-# CMS spike — the /admin password (single shared secret). In production:
-#   wrangler secret put ADMIN_TOKEN
+# The /admin password for local work (a single shared secret). Production signs
+# in through Cloudflare Access; once that is configured the password is refused.
 ADMIN_TOKEN=change-me-to-a-long-random-string

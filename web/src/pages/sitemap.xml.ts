@@ -14,7 +14,7 @@
 // pages" but can never 500.
 import type { APIRoute } from 'astro';
 import { site } from '../data/site';
-import { listAdminPages } from '../lib/landing-pages';
+import { listIndexablePublishedSlugs } from '../lib/landing-pages';
 import { listArticles } from '../lib/articles';
 import { listJobs } from '../lib/jobs';
 import { isReservedSlug } from '../lib/reserved-slugs';
@@ -57,16 +57,14 @@ interface Entry {
 export const GET: APIRoute = async () => {
   const staticPaths = STATIC_PAGE_FILES.map(fileToPath).filter((p): p is string => p !== null);
 
-  const [adminPages, articles, jobs] = await Promise.all([listAdminPages(), listArticles(), listJobs()]);
+  const [campaignSlugs, articles, jobs] = await Promise.all([listIndexablePublishedSlugs(), listArticles(), listJobs()]);
 
   const entries: Entry[] = [
     ...staticPaths.map((path) => ({ loc: path === '/' ? origin : `${origin}${path}` })),
     // Published, indexable CMS pages only. isReservedSlug is defence-in-depth —
     // a page can't normally take a reserved slug, but the public route enforces
     // it too, so the sitemap must never advertise a URL that would 404 there.
-    ...adminPages
-      .filter((p) => p.published && !p.noindex && !isReservedSlug(p.slug))
-      .map((p) => ({ loc: `${origin}/${p.slug}` })),
+    ...campaignSlugs.filter((slug) => !isReservedSlug(slug)).map((slug) => ({ loc: `${origin}/${slug}` })),
     ...articles.map((a) => ({ loc: `${origin}/resources/${a.slug}`, lastmod: isoDate(a.date) })),
     ...jobs.map((j) => ({ loc: `${origin}/careers/${j.postingId}`, lastmod: isoDate(j.publishedAt) })),
   ];

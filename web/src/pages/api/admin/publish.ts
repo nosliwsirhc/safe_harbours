@@ -3,13 +3,11 @@ import { isAuthed } from '../../../lib/admin';
 import { publish } from '../../../lib/content';
 import { findPage, isEditableArea } from '../../../lib/pages';
 import { flushPublicPages } from '../../../lib/cache';
+import { json } from '../../../lib/json-response';
 
 // On-demand: promote the current draft to live. Copies the (page, slot) draft
 // over the published version. Nothing reaches the public site until this runs.
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);

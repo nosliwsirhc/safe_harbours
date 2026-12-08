@@ -14,6 +14,7 @@ import { getSettings } from '../lib/content';
 import { safeMarketingPixels } from '../lib/pixel-ids';
 import { safeGa4Id, safeGtmId } from '../lib/tag-ids';
 import { safeFormConversions } from '../lib/form-conversions';
+import { TEST_SITE_KEY } from '../lib/turnstile';
 
 // Site-wide settings (Google tag ids) from D1, read on each render, so a change
 // in /admin shows on the next uncached request. Graceful: empty on any error.
@@ -60,8 +61,10 @@ if (!meta) {
 }
 
 // Site key for the Cloudflare Turnstile widgets (forms.js applies it to the
-// .cf-turnstile containers so it matches the Worker's secret).
-const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
+// .cf-turnstile containers so it matches the Worker's secret). Local development
+// uses Cloudflare's test key. A build without the key leaves it empty, and the
+// forms then say they are unavailable (the server refuses them too).
+const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || (import.meta.env.DEV ? TEST_SITE_KEY : '');
 
 // Content-hash the theme assets we iterate on so an edit busts the 1-day cache
 // immediately. The _headers cache rules match by path (the ?v query is ignored),

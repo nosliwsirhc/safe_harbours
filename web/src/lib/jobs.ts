@@ -2,7 +2,8 @@
 // the ONLY way the public site sees jobs — it never touches SharePoint. Every read
 // is wrapped so the careers page can never 500: on any error (missing binding, D1
 // hiccup) it falls back to "no openings".
-import { env } from 'cloudflare:workers';
+import { db } from './db';
+import { todayInOrg } from './dates';
 
 /** The public projection shape (mirror of jobs-sync PublicPosting). */
 export interface JobPosting {
@@ -41,16 +42,6 @@ export interface JobPosting {
   publishedAt: string | null;
 }
 
-const ORG_TZ = 'America/Toronto';
-function todayOrg(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: ORG_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-}
-
-function db(): D1Database | null {
-  const d = (env as unknown as { DB?: D1Database }).DB;
-  return d ?? null;
-}
-
 /** All currently-open postings (past-closing hidden as a backstop), soonest-closing first. */
 export async function listJobs(): Promise<JobPosting[]> {
   const d = db();
@@ -58,7 +49,7 @@ export async function listJobs(): Promise<JobPosting[]> {
   try {
     const { results } = await d
       .prepare('SELECT data FROM postings WHERE closing_date >= ? ORDER BY closing_date ASC')
-      .bind(todayOrg())
+      .bind(todayInOrg())
       .all<{ data: string }>();
     return results.map((r) => JSON.parse(r.data) as JobPosting);
   } catch (err) {
@@ -74,7 +65,7 @@ export async function getJob(postingId: string): Promise<JobPosting | null> {
   try {
     const row = await d
       .prepare('SELECT data FROM postings WHERE posting_id = ? AND closing_date >= ?')
-      .bind(postingId, todayOrg())
+      .bind(postingId, todayInOrg())
       .first<{ data: string }>();
     return row ? (JSON.parse(row.data) as JobPosting) : null;
   } catch (err) {

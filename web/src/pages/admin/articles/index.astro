@@ -6,11 +6,18 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { listAdminArticles } from '../../../lib/articles';
+import { listAdminArticlesStrict, type AdminArticle } from '../../../lib/articles';
+import { notLoaded } from '../../../lib/admin-load-error';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
-const articles = await listAdminArticles();
+let articles: AdminArticle[];
+try {
+  articles = await listAdminArticlesStrict();
+} catch (err) {
+  console.error('admin/articles: list failed', err);
+  return notLoaded('The list of articles');
+}
 const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }));
 ---
 <AdminLayout title="Resources" active="articles">

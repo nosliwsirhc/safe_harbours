@@ -7,8 +7,9 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { listAdminPages, savePageDraft, uniquePageSlug } from '../../../lib/landing-pages';
-import { isValidCampaignSlug } from '../../../lib/reserved-slugs';
+import { listAdminPagesStrict, savePageDraft, uniquePageSlug, type AdminPage } from '../../../lib/landing-pages';
+import { notLoaded } from '../../../lib/admin-load-error';
+import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { slugify } from '../../../lib/articles';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -21,7 +22,7 @@ if (Astro.request.method === 'POST') {
   try {
     const form = await Astro.request.formData();
     titleVal = String(form.get('title') ?? '').trim();
-    slugVal = String(form.get('slug') ?? '').trim().toLowerCase();
+    slugVal = normalizeSlug(String(form.get('slug') ?? ''));
     const base = slugVal || slugify(titleVal);
     if (!titleVal) {
       error = 'Please enter a page title.';
@@ -38,7 +39,13 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const pages = await listAdminPages();
+let pages: AdminPage[];
+try {
+  pages = await listAdminPagesStrict();
+} catch (err) {
+  console.error('admin/pages: list failed', err);
+  return notLoaded('The list of pages');
+}
 ---
 <AdminLayout title="Campaign pages" active="pages">
   <main class="wrap">

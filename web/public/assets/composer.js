@@ -96,7 +96,7 @@
   function schedule(fn) { clearTimeout(timer); timer = setTimeout(fn, 700); }
 
   // Shared image-upload wiring. Opens the file dialog on the "Upload image…"
-  // button and POSTs the file to be resized; the returned manifest is written
+  // button and sends the file to be resized; the returned manifest is written
   // into the field's hidden input — a `.zz-imgval` (JSON ZigImage, for <picture>
   // fields) and/or a `.zz-bgval` (a CSS url(), for background-image fields).
   // `onDone` runs on success (a save+reload, since adding an image is structural).
@@ -109,18 +109,15 @@
       const wrap = e.target.closest('.zz-image');
       const msg = wrap.querySelector('.zz-upmsg');
       msg.textContent = 'Resizing…';
-      const fd = new FormData(); fd.append('file', e.target.files[0]);
-      try {
-        const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
-        const d = await res.json();
-        if (d.ok) {
-          const jsonEl = wrap.querySelector('.zz-imgval'); if (jsonEl) jsonEl.value = JSON.stringify(d.img);
-          const bgEl = wrap.querySelector('.zz-bgval'); if (bgEl) bgEl.value = `url('${d.img.jpg}')`;
-          const t = wrap.querySelector('.zz-thumb'); t.src = d.img.jpg; t.hidden = false;
-          msg.textContent = '';
-          onDone();
-        } else msg.textContent = d.error || 'Upload failed';
-      } catch { msg.textContent = 'Upload failed'; }
+      // upload-image.js (loaded before this file) shrinks a large photo, sends it, and never throws.
+      const d = await window.shUploadImage(e.target.files[0]);
+      if (d.ok) {
+        const jsonEl = wrap.querySelector('.zz-imgval'); if (jsonEl) jsonEl.value = JSON.stringify(d.img);
+        const bgEl = wrap.querySelector('.zz-bgval'); if (bgEl) bgEl.value = `url('${d.img.jpg}')`;
+        const t = wrap.querySelector('.zz-thumb'); t.src = d.img.jpg; t.hidden = false;
+        msg.textContent = '';
+        onDone();
+      } else msg.textContent = d.error;
       e.target.value = '';
     });
   }

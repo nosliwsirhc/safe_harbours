@@ -6,13 +6,22 @@ export const prerender = false;
 
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../lib/admin';
-import { getSettings } from '../../lib/content';
+import { getSettingsStrict } from '../../lib/content';
+import { notLoaded } from '../../lib/admin-load-error';
 import { safeMarketingPixels, PIXEL_DEFS } from '../../lib/pixel-ids';
 import { FORMS, safeFormConversions } from '../../lib/form-conversions';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
-const settings = await getSettings();
+// This screen saves every box back. Opened empty after a failed read, its next
+// save would store blanks over the real tag ids and pixels, so it does not open.
+let settings: Record<string, string>;
+try {
+  settings = await getSettingsStrict();
+} catch (err) {
+  console.error('admin/settings: load failed', err);
+  return notLoaded('The settings');
+}
 const pixels = safeMarketingPixels(settings.marketing_pixels);
 const formConv = safeFormConversions(settings.form_conversions);
 ---

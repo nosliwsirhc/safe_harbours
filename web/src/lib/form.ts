@@ -1,4 +1,18 @@
-// Validation shared by the site's form endpoints (api/contact, api/subscribe).
+// Reading and validating what the site's public forms send (api/contact, api/subscribe).
+
+/**
+ * One text field from a submitted form: trimmed and cut to `max` characters.
+ * Anything that is not text (a number, a list, null) reads as empty, so a
+ * hand-built request cannot crash the handler or send an unbounded value on.
+ */
+export function textField(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, max) : '';
+}
+
+/** The same, kept to one line: for a value that goes into an email subject. */
+export function oneLine(value: unknown, max: number): string {
+  return typeof value === 'string' ? textField(value.replace(/[\r\n\t]+/g, ' '), max) : '';
+}
 
 /**
  * True if the value contains a complete 10-digit number, in ANY formatting.

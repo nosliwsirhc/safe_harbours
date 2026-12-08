@@ -5,7 +5,8 @@
 // DRAFT vs PUBLISHED: every row has a `state`. The public site reads 'published';
 // the admin writes/reads 'draft'. Editors can change drafts freely without
 // affecting the live site, then hit Publish (copies draft → published).
-import { env } from 'cloudflare:workers';
+import { db } from './db';
+import { safeFormConversions, conversionFor } from './form-conversions';
 
 export type State = 'draft' | 'published';
 
@@ -254,22 +255,31 @@ export interface SafetyData {
   important?: string;
 }
 
-function db(): D1Database | null {
-  const d = (env as unknown as { DB?: D1Database }).DB;
-  return d ?? null;
-}
-
 /** All settings as a flat record. Empty object on any error / missing binding. */
 export async function getSettings(): Promise<Record<string, string>> {
+  return getSettingsStrict().catch(() => ({}));
+}
+
+/** All settings, for a screen that will save them back. A failed read is reported, not hidden. */
+export async function getSettingsStrict(): Promise<Record<string, string>> {
   const d = db();
-  if (!d) return {};
+  if (!d) throw new Error('content: the database is not available');
+  const { results } = await d.prepare('SELECT k, v FROM settings').all<{ k: string; v: string }>();
+  const out: Record<string, string> = {};
+  for (const r of results) out[r.k] = r.v;
+  return out;
+}
+
+/**
+ * The thank-you page set for a form (by its key in Settings → Form conversions),
+ * or undefined. Never throws: a settings read must not fail a form submission.
+ */
+export async function thankYouPathFor(formKey: string): Promise<string | undefined> {
   try {
-    const { results } = await d.prepare('SELECT k, v FROM settings').all<{ k: string; v: string }>();
-    const out: Record<string, string> = {};
-    for (const r of results) out[r.k] = r.v;
-    return out;
+    const conv = safeFormConversions((await getSettings()).form_conversions);
+    return conversionFor(conv, formKey).thankYou || undefined;
   } catch {
-    return {};
+    return undefined;
   }
 }
 
