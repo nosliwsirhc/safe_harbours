@@ -6,6 +6,8 @@
    Per-page config arrives as JSON in #cms-composer-config:
      {
        config:  { palette, single, numbered, addLabel },  // engine constraints
+       specs:   { [kind]: { label, fields, defaults, locked } },  // the section types (src/lib/blocks.ts);
+                                                              // each field carries `empty`, the form's empty state
        blocks:  [{ kind, body }],                          // initial draft blocks
        save:    { url, body },   // POST {…body, …pageMeta, blocks} to autosave the draft
        publish: { url, body }    // POST {…body} to promote draft → live
@@ -56,7 +58,19 @@
     saveEl.dataset.state = s;
     saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved';
   }
-  function showError() { errbar.hidden = false; }
+  // The bar says why: the server's own message when it refused the save or the
+  // publish (so "Try again" isn't offered as the answer to something a retry
+  // can't fix), otherwise the connection hint.
+  const errmsg = document.getElementById('errmsg');
+  const CONNECTION = 'Couldn’t save your changes — check your connection.';
+  // `retry`: offer "Try again" only when trying again can help (no connection, or
+  // the server failed). A save the server refused would be refused again.
+  const retryBtn = document.getElementById('retry');
+  function showError(msg, retry = true) {
+    if (errmsg) errmsg.textContent = msg || CONNECTION;
+    if (retryBtn) retryBtn.hidden = !retry;
+    errbar.hidden = false;
+  }
   function hideError() { errbar.hidden = true; }
   function markPending(p) {
     publishBtn.disabled = !p;
@@ -74,9 +88,9 @@
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...SAVE.body, ...collectMeta(), blocks: payload }),
       });
-      const ok = (await res.json()).ok;
-      if (ok) { setState('saved'); hideError(); markPending(true); return true; }
-      setState('error'); showError(); return false;
+      const d = await res.json();
+      if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
+      setState('error'); showError(d.error, res.status >= 500); return false;
     } catch { setState('error'); showError(); return false; }
   }
   function schedule(fn) { clearTimeout(timer); timer = setTimeout(fn, 700); }
@@ -116,15 +130,17 @@
     publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
     try {
       clearTimeout(timer);            // cancel any pending autosave so it can't re-flag pending…
-      if (flushSave) await flushSave(); // …and flush the latest edit into the draft first
+      // …and flush the latest edit into the draft first. If that save is refused or
+      // fails, stop: publishing now would put the older draft live and report success.
+      if (flushSave && !(await flushSave())) { publishBtn.textContent = 'Publish changes'; markPending(true); return; }
       const res = await fetch(PUBLISH.url, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...PUBLISH.body }),
       });
       publishBtn.textContent = 'Publish changes';
-      const ok = (await res.json()).ok;
-      markPending(!ok);
-      if (ok) hideError(); else showError();
+      const d = await res.json();
+      markPending(!d.ok);
+      if (d.ok) hideError(); else showError(d.error, false); // "Try again" re-saves; it would not re-publish
     } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
   });
 
@@ -148,193 +164,71 @@
 
   // ---- The composer engine: a page is a list of typed component blocks ----
   const list = document.getElementById('composer');
-  const SPECS = {
-    hero: { label: 'Hero', fields: [
-      { n: 'lead', t: 'plain', l: 'Small line above the title' },
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'intro', t: 'rich', l: 'Intro text' },
-    ] },
-    heading: { label: 'Heading', fields: [{ n: 'text', t: 'plain', l: 'Heading' }] },
-    text: { label: 'Text', fields: [{ n: 'html', t: 'rich', l: 'Text' }] },
-    imageText: { label: 'Image + text', fields: [
-      { n: 'reverse', t: 'toggle', l: 'Image on right' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'img', t: 'image', l: 'Image' },
-    ] },
-    cta: { label: 'Call to action', fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'plain', l: 'Button link' },
-    ] },
-    banner: { label: 'Banner', fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'shorten', t: 'toggle', l: 'Narrow band' },
-    ] },
-    valueCards: { label: 'Value cards', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'cards', t: 'repeater', l: 'Cards', addLabel: 'card', item: [
-        { n: 'img', t: 'image', l: 'Icon' },
-        { n: 'title', t: 'plain', l: 'Title' },
-        { n: 'text', t: 'rich', l: 'Text' },
-        { n: 'style', t: 'select', l: 'Colour', opts: [['navy', 'Navy'], ['darknavy', 'Dark navy'], ['pink', 'Pink'], ['lightpink', 'Light pink']] },
-      ] },
-    ] },
-    imageBlock: { label: 'Large image + text', fields: [
-      { n: 'img', t: 'image', l: 'Image' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-    ] },
-    team: { label: 'Team', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'members', t: 'repeater', l: 'Team members', addLabel: 'member', item: [
-        { n: 'bg', t: 'bgimage', l: 'Photo' },
-        { n: 'name', t: 'plain', l: 'Name' },
-        { n: 'role', t: 'plain', l: 'Role' },
-      ] },
-      { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'plain', l: 'Button link' },
-    ] },
-    testimonials: { label: 'Testimonials', fields: [
-      { n: 'items', t: 'repeater', l: 'Quotes', addLabel: 'quote', item: [
-        { n: 'quote', t: 'plain', l: 'Quote' },
-        { n: 'author', t: 'plain', l: 'Name' },
-        { n: 'role', t: 'plain', l: 'Role' },
-      ] },
-    ] },
-    logos: { label: 'Logos', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'logos', t: 'repeater', l: 'Logos', addLabel: 'logo', item: [
-        { n: 'img', t: 'image', l: 'Logo' },
-      ] },
-    ] },
-    heroForm: { label: 'Hero with form', fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'intro', t: 'rich', l: 'Intro text' },
-    ] },
-    steps: { label: 'How it works (steps)', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'steps', t: 'repeater', l: 'Steps', addLabel: 'step', item: [
-        { n: 'reverse', t: 'toggle', l: 'Image on right' },
-        { n: 'heading', t: 'plain', l: 'Step title' },
-        { n: 'body', t: 'rich', l: 'Step description' },
-        { n: 'img', t: 'image', l: 'Image' },
-      ] },
-    ] },
-    largeList: { label: 'Large list', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'items', t: 'repeater', l: 'List items', addLabel: 'item', item: [
-        { n: 'heading', t: 'plain', l: 'Term' },
-        { n: 'text', t: 'plain', l: 'Description' },
-      ] },
-      { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'plain', l: 'Button link' },
-    ] },
-    safety: { label: 'Support & safety', fields: [
-      { n: 'content', t: 'rich', l: 'Intro' },
-      { n: 'cards', t: 'repeater', l: 'Support cards', addLabel: 'card', item: [
-        { n: 'text', t: 'rich', l: 'Text' },
-      ] },
-      { n: 'important', t: 'rich', l: 'Callout' },
-    ] },
-    textBlock: { label: 'Long-form text', fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Body' },
-    ] },
-    faqs: { label: 'FAQ accordion', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'items', t: 'repeater', l: 'Questions', addLabel: 'question', item: [
-        { n: 'q', t: 'plain', l: 'Question' },
-        { n: 'a', t: 'rich', l: 'Answer' },
-      ] },
-    ] },
-    contactHero: { label: 'Contact hero', fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'description', t: 'rich', l: 'Intro (optional)' },
-      { n: 'phone', t: 'plain', l: 'Phone' },
-      { n: 'email', t: 'plain', l: 'Email' },
-      { n: 'address', t: 'rich', l: 'Address' },
-    ] },
-    map: { label: 'Map', fields: [
-      { n: 'embed', t: 'plain', l: 'Google Maps embed URL' },
-    ] },
-    eventSection: { label: 'Booking (Calendly)', fields: [
-      { n: 'eyebrow', t: 'plain', l: 'Eyebrow' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'calendlyUrl', t: 'plain', l: 'Calendly URL' },
-    ] },
-    richSection: { label: 'Custom section', fields: [
-      { n: 'body', t: 'rich', l: 'Content' },
-    ] },
-    homeHero: { label: 'Home hero', fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'intro', t: 'rich', l: 'Intro' },
-      { n: 'featureHeading', t: 'plain', l: 'Feature heading' },
-      { n: 'featureBody', t: 'rich', l: 'Feature text' },
-    ] },
-  };
-  const DEFAULTS = {
-    hero: { lead: '', heading: 'New heading', intro: '<p></p>', bg: '' },
-    heading: { text: 'Section title' },
-    text: { html: '<p>Write something…</p>' },
-    imageText: { reverse: false, heading: 'New section', body: '<p></p>', img: {} },
-    cta: { heading: 'Ready to get started?', body: '<p></p>', label: 'Get started', href: '/contact-us' },
-    banner: { heading: 'New heading', body: '<p></p>', shorten: true },
-    valueCards: { heading: 'Our Values', cards: [{ img: {}, title: 'Title', text: '<p></p>', style: 'navy' }] },
-    imageBlock: { img: {}, heading: 'New heading', body: '<p></p>' },
-    team: { heading: 'Our Team', members: [{ bg: '', name: 'Name', role: 'Role' }], label: '', href: '' },
-    testimonials: { items: [{ quote: '', author: 'Name', role: 'Role' }] },
-    logos: { heading: 'Referral Partners', logos: [{ img: {} }] },
-    heroForm: { heading: 'New heading', intro: '<p></p>', bg: '' },
-    steps: { heading: 'How it Works', steps: [{ reverse: false, heading: 'Step', body: '<p></p>', img: {} }] },
-    largeList: { heading: 'Section heading', items: [{ heading: 'Term', text: 'Description' }], label: '', href: '' },
-    safety: { content: '<p></p>', cards: [{ text: '<p></p>' }], important: '<p></p>' },
-    textBlock: { heading: 'New heading', body: '<p></p>' },
-    faqs: { heading: 'Frequently Asked Questions', items: [{ q: 'Question?', a: '<p></p>' }] },
-    contactHero: { heading: 'Contact Us', description: '', phone: '', email: '', address: '<p></p>', bg: '' },
-    map: { embed: '' },
-    eventSection: { eyebrow: 'Start Here.', heading: 'Book a call', body: '<p></p>', calendlyUrl: '' },
-    richSection: { sectionClass: 'editor-content', body: '<p></p>' },
-    homeHero: { heading: 'New heading', intro: '<p></p>', featureHeading: '', featureBody: '<p></p>' },
-  };
+  // The section types — label, editable fields and starting values — come from
+  // the server's one list (src/lib/blocks.ts), so this form and the save-time
+  // cleaner always agree on what a section holds.
+  const SPECS = CFG.specs || {};
+  const LOCKED_NOTE = 'This section has a custom layout that this form can’t show. It stays exactly as it is — ask a developer to change it.';
+  const UNREADABLE_NOTE = 'This section’s saved content can’t be read, so this form can’t show it. It stays exactly as it is until you remove it — ask a developer if it needs recovering.';
+  // A kind this list doesn't know is shown locked rather than crashing the editor.
+  const specOf = (kind) => (Object.hasOwn(SPECS, kind) ? SPECS[kind] : { label: 'Unknown section', fields: [], defaults: {}, locked: true });
+  const defaultsOf = (kind) => JSON.parse(JSON.stringify(specOf(kind).defaults || {}));
   // Default value for a freshly-added repeater sub-field.
-  const subDefault = (sf) => sf.t === 'image' ? {} : sf.t === 'toggle' ? false : sf.t === 'rich' ? '<p></p>' : sf.t === 'select' ? (sf.opts[0] ? sf.opts[0][0] : '') : '';
+  // A new list item starts from each field's empty state (sent with the field),
+  // except formatted text, which starts as an empty paragraph to type into.
+  const subDefault = (sf) => sf.t === 'rich' ? '<p></p>' : JSON.parse(JSON.stringify(sf.empty ?? ''));
+  const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const bgUrl = (v) => { const m = /url\(['"]?([^'")]+)/.exec(v || ''); return m ? m[1] : ''; };
   // Render one field's editor UI. `attr` is the data-attribute the value input
   // carries — 'data-field' for a block's own fields, 'data-subfield' for a field
   // nested inside a repeater item (so the two never collide when we collect).
   function fieldHtml(f, v, attr = 'data-field') {
-    if (f.t === 'plain') return `<label class="mini">${f.l}</label><input class="field" ${attr}="${f.n}" value="${esc(v)}">`;
-    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Add link">Link</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
+    if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${attr}="${f.n}" value="${esc(v)}">`;
+    if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" ${attr}="${f.n}">${esc(v)}</textarea>`;
+    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Add link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}</div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     if (f.t === 'image') { const thumb = (v && (v.src || v.jpg)) || ''; return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-imgval" ${attr}="${f.n}" value="${esc(JSON.stringify(v || {}))}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
     if (f.t === 'bgimage') { const thumb = bgUrl(v); return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-bgval" ${attr}="${f.n}" value="${esc(v || '')}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
     if (f.t === 'repeater') {
-      const items = Array.isArray(v) ? v : [];
+      // Only real items are drawn. A stored entry that is not an object (a
+      // hand-edited row) is left out, and so drops out of the next save, which is
+      // what the server does with one.
+      const items = Array.isArray(v) ? v.filter(isRecord) : [];
       return `<label class="mini">${f.l}</label><div class="rep" data-rep="${f.n}">${items.map((it) => repeaterItemHtml(f, it)).join('')}</div><button type="button" class="btn btn--ghost rep-add" data-rep-add="${f.n}">+ Add ${f.addLabel || 'item'}</button>`;
     }
     return '';
   }
   // One repeater item card: a drag/remove head + its sub-fields (which use
   // data-subfield so a block's own collect() never picks them up).
-  function repeaterItemHtml(f, data) {
+  // An item carries its whole stored value (data-extra) and the sub-fields it has
+  // no stored value for (data-absent), exactly as a section card does.
+  function repeaterItemHtml(f, item) {
+    const data = isRecord(item) ? item : undefined; // undefined: a new, empty item
     const sub = f.item.map((sf) => fieldHtml(sf, data ? data[sf.n] : undefined, 'data-subfield')).join('');
-    return `<div class="rep-item" data-rep-item><div class="rep-head"><button type="button" class="rep-grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-rep-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-rep-move="down" aria-label="Move down">↓</button><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-rep-remove>Remove</button></div>${sub}</div>`;
+    const absent = data ? f.item.filter((sf) => !(sf.n in data)).map((sf) => sf.n) : [];
+    const carry = `data-extra="${esc(JSON.stringify(data || {}))}" data-absent="${esc(JSON.stringify(absent))}"`;
+    return `<div class="rep-item" data-rep-item ${carry}><div class="rep-head"><button type="button" class="rep-grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-rep-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-rep-move="down" aria-label="Move down">↓</button><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-rep-remove>Remove</button></div>${sub}</div>`;
   }
-  function makeCard(kind, data) {
+  // `raw`: the stored body of a section this form cannot interpret (a type it
+  // doesn't know, or content that can't be read). It is sent back untouched, and
+  // the server keeps it only because it is exactly what is stored.
+  function makeCard(kind, data, raw) {
     const li = document.createElement('li');
     li.className = 'section'; li.setAttribute('data-block', ''); li.dataset.kind = kind;
     li.dataset.extra = JSON.stringify(data);
-    const fields = SPECS[kind].fields.map((f) => fieldHtml(f, data[f.n])).join('');
+    if (raw !== undefined) li.dataset.raw = raw;
+    const spec = raw !== undefined ? { label: specOf(kind).label, fields: [], defaults: {}, locked: true } : specOf(kind);
+    // Fields this section has no stored value for. The form still shows them
+    // (empty box, unticked switch), but an untouched one is not sent back: a
+    // section renders a missing value its own way, and "missing" must stay missing.
+    li.dataset.absent = JSON.stringify(spec.fields.filter((f) => !(f.n in data)).map((f) => f.n));
+    const fields = spec.locked ? `<p class="muted">${raw !== undefined && Object.hasOwn(SPECS, kind) ? UNREADABLE_NOTE : LOCKED_NOTE}</p>` : spec.fields.map((f) => fieldHtml(f, data[f.n])).join('');
     if (config.single) {
       li.innerHTML = fields; // single fixed block (e.g. hero): no header / drag / remove
     } else {
-      const label = config.numbered ? 'Step' : SPECS[kind].label;
+      const label = config.numbered ? 'Step' : spec.label;
       li.innerHTML = `<div class="section__head"><button type="button" class="grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-move="down" aria-label="Move down">↓</button><span class="zz-num">${label}</span><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-remove>Remove</button></div>${fields}`;
     }
     return li;
@@ -353,24 +247,50 @@
     if (f.t === 'image') { try { return JSON.parse(el.value || '{}'); } catch { return {}; } }
     return el.value;
   }
+  const parsed = (json, fallback) => { try { const v = JSON.parse(json || ''); return v ?? fallback; } catch { return fallback; } };
+  // Is this the form's state for a field with nothing in it? `f.empty` comes with
+  // the field from the server's list, so the form and the server use one rule.
+  const isFormEmpty = (f, val) => JSON.stringify(val ?? f.empty) === JSON.stringify(f.empty);
+  // Once an editor changes a field, its value is a choice — even if they change
+  // it back to empty — so it is no longer "missing and untouched".
+  function markTouched(e) {
+    const el = e.target.closest && e.target.closest('[data-subfield], [data-field]');
+    if (!el) return;
+    const sub = el.hasAttribute('data-subfield');
+    const scope = el.closest(sub ? '[data-rep-item]' : '[data-block]');
+    if (!scope) return;
+    const name = el.getAttribute(sub ? 'data-subfield' : 'data-field');
+    const absent = parsed(scope.dataset.absent, []);
+    if (absent.includes(name)) scope.dataset.absent = JSON.stringify(absent.filter((n) => n !== name));
+  }
+  list.addEventListener('input', markTouched, true);
+  list.addEventListener('change', markTouched, true);
   function collectRepeater(li, f) {
     const wrap = li.querySelector(`[data-rep="${f.n}"]`);
     if (!wrap) return [];
     return [...wrap.querySelectorAll(':scope > [data-rep-item]')].map((item) => {
-      const obj = {};
-      for (const sf of f.item) { const val = readField(item, sf, 'data-subfield'); if (val !== undefined) obj[sf.n] = val; }
+      const obj = parsed(item.dataset.extra, {});
+      const absent = parsed(item.dataset.absent, []);
+      for (const sf of f.item) {
+        const val = readField(item, sf, 'data-subfield');
+        if (val === undefined) continue;
+        if (absent.includes(sf.n) && isFormEmpty(sf, val)) continue; // was missing, still untouched
+        obj[sf.n] = val;
+      }
       return obj;
     });
   }
   function collect() {
     return cards().map((li) => {
       const kind = li.dataset.kind;
-      let body = {};
-      try { body = JSON.parse(li.dataset.extra || '{}'); } catch {}
-      for (const f of SPECS[kind].fields) {
-        if (f.t === 'repeater') { body[f.n] = collectRepeater(li, f); continue; }
-        const val = readField(li, f, 'data-field');
-        if (val !== undefined) body[f.n] = val;
+      if (li.dataset.raw !== undefined) return { kind, body: li.dataset.raw };
+      const body = parsed(li.dataset.extra, {});
+      const absent = parsed(li.dataset.absent, []);
+      for (const f of specOf(kind).fields) {
+        const val = f.t === 'repeater' ? collectRepeater(li, f) : readField(li, f, 'data-field');
+        if (val === undefined) continue;
+        if (absent.includes(f.n) && isFormEmpty(f, val)) continue; // was missing, still untouched
+        body[f.n] = val;
       }
       return { kind, body: JSON.stringify(body) };
     });
@@ -388,7 +308,7 @@
     const target = block && block.querySelector(`[data-cms-field="${name}"]`);
     const src = li.querySelector(`[data-field="${name}"]`);
     if (!target || !src) return false;
-    const f = SPECS[li.dataset.kind].fields.find((x) => x.n === name);
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
     if (f && f.t === 'rich') target.innerHTML = src.value; else target.textContent = src.value;
     return true;
   }
@@ -400,9 +320,9 @@
     const name = subEl.getAttribute('data-subfield');
     const repItem = subEl.closest('[data-rep-item]'); if (!repItem) return false;
     const repWrap = repItem.closest('[data-rep]'); if (!repWrap) return false;
-    const f = SPECS[li.dataset.kind].fields.find((x) => x.n === repWrap.getAttribute('data-rep'));
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === repWrap.getAttribute('data-rep'));
     const sf = f && f.item.find((x) => x.n === name);
-    if (!sf || (sf.t !== 'plain' && sf.t !== 'rich')) return false;
+    if (!sf || (sf.t !== 'plain' && sf.t !== 'text' && sf.t !== 'rich')) return false;
     const itemIdx = [...repWrap.querySelectorAll(':scope > [data-rep-item]')].indexOf(repItem);
     const b = cards().indexOf(li);
     const doc = preview.contentDocument;
@@ -421,8 +341,8 @@
     if (subEl) { if (liveSubText(li, subEl)) schedule(save); else schedule(saveAndReload); return; }
     const fieldEl = e.target.closest('[data-field]'); if (!fieldEl) return;
     const name = fieldEl.getAttribute('data-field');
-    const f = SPECS[li.dataset.kind].fields.find((x) => x.n === name);
-    if (f && (f.t === 'plain' || f.t === 'rich')) {
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
+    if (f && (f.t === 'plain' || f.t === 'text' || f.t === 'rich')) {
       if (liveText(li, name)) schedule(save); else schedule(saveAndReload);
     } else schedule(saveAndReload); // toggle / select change the layout → reload
   });
@@ -486,7 +406,7 @@
     if (e.target.matches('[data-rep-remove]')) { const item = e.target.closest('[data-rep-item]'); confirmRemove(item, () => { item.remove(); syncMoveButtons(); saveAndReload(); }); return; }
     if (e.target.matches('[data-rep-add]')) {
       const li = e.target.closest('[data-block]');
-      const f = SPECS[li.dataset.kind].fields.find((x) => x.n === e.target.getAttribute('data-rep-add'));
+      const f = specOf(li.dataset.kind).fields.find((x) => x.n === e.target.getAttribute('data-rep-add'));
       const wrap = li.querySelector(`[data-rep="${f.n}"]`);
       const def = {}; for (const sf of f.item) def[sf.n] = subDefault(sf);
       const tmp = document.createElement('div'); tmp.innerHTML = repeaterItemHtml(f, def);
@@ -509,9 +429,9 @@
     for (const kind of config.palette) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn btn--ghost';
-      b.textContent = '+ ' + (config.addLabel || SPECS[kind].label);
+      b.textContent = '+ ' + (config.addLabel || specOf(kind).label);
       b.addEventListener('click', () => {
-        const li = makeCard(kind, JSON.parse(JSON.stringify(DEFAULTS[kind])));
+        const li = makeCard(kind, defaultsOf(kind));
         list.appendChild(li); renumber(); initRepSortables(li); syncMoveButtons();
         const first = li.querySelector('[data-field], [data-subfield]'); if (first && first.focus) first.focus();
         saveAndReload();
@@ -529,11 +449,19 @@
   });
 
   for (const blk of blocks) {
-    let data = {}; try { data = JSON.parse(blk.body); } catch {}
-    list.appendChild(makeCard(blk.kind, data));
+    let data; try { data = JSON.parse(blk.body); } catch {}
+    // Never open blank fields over content that couldn't be read: the next save
+    // would store the blanks in its place. And never let one section that fails
+    // to draw stop the ones after it from loading: fall back to the locked card,
+    // which is sent back exactly as stored.
+    let card;
+    if (isRecord(data) && Object.hasOwn(SPECS, blk.kind)) {
+      try { card = makeCard(blk.kind, data); } catch { card = undefined; }
+    }
+    list.appendChild(card || makeCard(blk.kind, {}, blk.body));
   }
   if (config.single && cards().length === 0) {
-    list.appendChild(makeCard(config.single, JSON.parse(JSON.stringify(DEFAULTS[config.single]))));
+    list.appendChild(makeCard(config.single, defaultsOf(config.single)));
   }
   renumber();
   initRepSortables(list);

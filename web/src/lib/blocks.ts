@@ -1,0 +1,607 @@
+// The ONE list of page-section types ("blocks"): what each is called, which
+// fields an editor can change, what kind of value each field holds, and what a
+// freshly added section starts with.
+//
+// Three things read this list, so they cannot drift apart:
+//   • the editor (public/assets/composer.js gets it as JSON from the admin pages)
+//     draws the form for each section from `fields` and adds sections from `defaults`;
+//   • the save endpoints clean what the editor sends, field by field (cleanBlocks);
+//   • lib/pages.ts takes its BlockKind type from the keys.
+// components/BlockRenderer.astro maps each kind to its component; the test in
+// blocks.test.ts fails if a kind here has no renderer.
+//
+// This module must stay free of `cloudflare:workers` so it can be unit-tested.
+import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
+
+/**
+ * What a field holds, and so how it is cleaned when an editor changes it:
+ *   plain    one line of text            → text only
+ *   text     a longer piece of text      → text only (a taller box; line breaks are not kept)
+ *   rich     formatted text (the editor) → the allowed tags (lib/sanitize.ts)
+ *   url      a link address              → http(s), mailto, tel, or a site path; with `hosts`, https on those sites only
+ *   toggle   on / off                    → true or false
+ *   select   one of `opts`               → one of `opts`
+ *   image    an uploaded picture         → the uploader's fields, site paths only
+ *   bgimage  an uploaded background      → url('/…') only
+ *   repeater a list of items             → each item cleaned by `item`
+ */
+export type FieldType = 'plain' | 'text' | 'rich' | 'url' | 'toggle' | 'select' | 'image' | 'bgimage' | 'repeater';
+
+export interface FieldSpec {
+  /** Field name in the stored JSON. */
+  n: string;
+  /** Kind of value. */
+  t: FieldType;
+  /** Label shown to editors. */
+  l: string;
+  /** select: [value, label] pairs. */
+  opts?: [string, string][];
+  /** url: the only sites the address may point at (an embedded map or scheduler). */
+  hosts?: string[];
+  /** rich: also offer a bullet-list button. */
+  lists?: boolean;
+  /** repeater: the word after "+ Add". */
+  addLabel?: string;
+  /** repeater: the fields of one item. */
+  item?: FieldSpec[];
+}
+
+export interface BlockSpec {
+  /** Name shown to editors. */
+  label: string;
+  /** The fields an editor can change. Anything else in a stored section is a layout setting. */
+  fields: FieldSpec[];
+  /** What a newly added section starts with. */
+  defaults: Record<string, unknown>;
+  /** Shown in the editor but not editable there (a layout the form cannot represent). */
+  locked?: boolean;
+}
+
+const CARD_STYLES: [string, string][] = [
+  ['navy', 'Navy'],
+  ['darknavy', 'Dark navy'],
+  ['pink', 'Pink'],
+  ['lightpink', 'Light pink'],
+];
+
+export const BLOCK_SPECS = {
+  hero: {
+    label: 'Hero',
+    fields: [
+      { n: 'lead', t: 'plain', l: 'Small line above the title' },
+      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'intro', t: 'rich', l: 'Intro text' },
+    ],
+    defaults: { lead: '', heading: 'New heading', intro: '<p></p>', bg: '' },
+  },
+  heading: {
+    label: 'Heading',
+    fields: [{ n: 'text', t: 'plain', l: 'Heading' }],
+    defaults: { text: 'Section title' },
+  },
+  text: {
+    label: 'Text',
+    fields: [{ n: 'html', t: 'rich', l: 'Text' }],
+    defaults: { html: '<p>Write something…</p>' },
+  },
+  imageText: {
+    label: 'Image + text',
+    fields: [
+      { n: 'reverse', t: 'toggle', l: 'Image on right' },
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Text' },
+      { n: 'img', t: 'image', l: 'Image' },
+    ],
+    defaults: { reverse: false, heading: 'New section', body: '<p></p>', img: {} },
+  },
+  cta: {
+    label: 'Call to action',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Text' },
+      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'href', t: 'url', l: 'Button link' },
+    ],
+    defaults: { heading: 'Ready to get started?', body: '<p></p>', label: 'Get started', href: '/contact-us' },
+  },
+  banner: {
+    label: 'Banner',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Text' },
+      { n: 'shorten', t: 'toggle', l: 'Narrow band' },
+    ],
+    defaults: { heading: 'New heading', body: '<p></p>', shorten: true },
+  },
+  valueCards: {
+    label: 'Value cards',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading' },
+      {
+        n: 'cards',
+        t: 'repeater',
+        l: 'Cards',
+        addLabel: 'card',
+        item: [
+          { n: 'img', t: 'image', l: 'Icon' },
+          { n: 'title', t: 'plain', l: 'Title' },
+          { n: 'text', t: 'rich', l: 'Text' },
+          { n: 'style', t: 'select', l: 'Colour', opts: CARD_STYLES },
+        ],
+      },
+    ],
+    defaults: { heading: 'Our Values', cards: [{ img: {}, title: 'Title', text: '<p></p>', style: 'navy' }] },
+  },
+  imageBlock: {
+    label: 'Large image + text',
+    fields: [
+      { n: 'img', t: 'image', l: 'Image' },
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Text' },
+    ],
+    defaults: { img: {}, heading: 'New heading', body: '<p></p>' },
+  },
+  team: {
+    label: 'Team',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading' },
+      {
+        n: 'members',
+        t: 'repeater',
+        l: 'Team members',
+        addLabel: 'member',
+        item: [
+          { n: 'bg', t: 'bgimage', l: 'Photo' },
+          { n: 'name', t: 'plain', l: 'Name' },
+          { n: 'role', t: 'plain', l: 'Role' },
+        ],
+      },
+      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'href', t: 'url', l: 'Button link' },
+    ],
+    defaults: { heading: 'Our Team', members: [{ bg: '', name: 'Name', role: 'Role' }], label: '', href: '' },
+  },
+  testimonials: {
+    label: 'Testimonials',
+    fields: [
+      {
+        n: 'items',
+        t: 'repeater',
+        l: 'Quotes',
+        addLabel: 'quote',
+        item: [
+          { n: 'quote', t: 'plain', l: 'Quote' },
+          { n: 'author', t: 'plain', l: 'Name' },
+          { n: 'role', t: 'plain', l: 'Role' },
+        ],
+      },
+    ],
+    defaults: { items: [{ quote: '', author: 'Name', role: 'Role' }] },
+  },
+  logos: {
+    label: 'Logos',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading' },
+      { n: 'logos', t: 'repeater', l: 'Logos', addLabel: 'logo', item: [{ n: 'img', t: 'image', l: 'Logo' }] },
+    ],
+    defaults: { heading: 'Referral Partners', logos: [{ img: {} }] },
+  },
+  heroForm: {
+    label: 'Hero with form',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'intro', t: 'rich', l: 'Intro text' },
+    ],
+    defaults: { heading: 'New heading', intro: '<p></p>', bg: '' },
+  },
+  steps: {
+    label: 'How it works (steps)',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading' },
+      {
+        n: 'steps',
+        t: 'repeater',
+        l: 'Steps',
+        addLabel: 'step',
+        item: [
+          { n: 'reverse', t: 'toggle', l: 'Image on right' },
+          { n: 'heading', t: 'plain', l: 'Step title' },
+          { n: 'body', t: 'rich', l: 'Step description' },
+          { n: 'img', t: 'image', l: 'Image' },
+        ],
+      },
+    ],
+    defaults: { heading: 'How it Works', steps: [{ reverse: false, heading: 'Step', body: '<p></p>', img: {} }] },
+  },
+  largeList: {
+    label: 'Large list',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading' },
+      {
+        n: 'items',
+        t: 'repeater',
+        l: 'List items',
+        addLabel: 'item',
+        item: [
+          { n: 'heading', t: 'plain', l: 'Term' },
+          { n: 'text', t: 'plain', l: 'Description' },
+        ],
+      },
+      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'href', t: 'url', l: 'Button link' },
+    ],
+    defaults: { heading: 'Section heading', items: [{ heading: 'Term', text: 'Description' }], label: '', href: '' },
+  },
+  safety: {
+    label: 'Support & safety',
+    fields: [
+      { n: 'content', t: 'rich', l: 'Intro' },
+      { n: 'cards', t: 'repeater', l: 'Support cards', addLabel: 'card', item: [{ n: 'text', t: 'rich', l: 'Text' }] },
+      { n: 'important', t: 'rich', l: 'Callout' },
+    ],
+    defaults: { content: '<p></p>', cards: [{ text: '<p></p>' }], important: '<p></p>' },
+  },
+  textBlock: {
+    label: 'Long-form text',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Body' },
+    ],
+    defaults: { heading: 'New heading', body: '<p></p>' },
+  },
+  faqs: {
+    label: 'FAQ accordion',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Section heading' },
+      {
+        n: 'items',
+        t: 'repeater',
+        l: 'Questions',
+        addLabel: 'question',
+        item: [
+          { n: 'q', t: 'plain', l: 'Question' },
+          { n: 'a', t: 'rich', l: 'Answer' },
+        ],
+      },
+    ],
+    defaults: { heading: 'Frequently Asked Questions', items: [{ q: 'Question?', a: '<p></p>' }] },
+  },
+  contactHero: {
+    label: 'Contact hero',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'description', t: 'rich', l: 'Intro (optional)' },
+      { n: 'phone', t: 'plain', l: 'Phone' },
+      { n: 'email', t: 'plain', l: 'Email' },
+      { n: 'address', t: 'rich', l: 'Address' },
+    ],
+    defaults: { heading: 'Contact Us', description: '', phone: '', email: '', address: '<p></p>', bg: '' },
+  },
+  map: {
+    label: 'Map',
+    fields: [{ n: 'embed', t: 'url', l: 'Google Maps embed URL', hosts: ['www.google.com', 'maps.google.com', 'www.google.ca', 'maps.google.ca'] }],
+    defaults: { embed: '' },
+  },
+  eventSection: {
+    label: 'Booking (Calendly)',
+    fields: [
+      { n: 'eyebrow', t: 'plain', l: 'Eyebrow' },
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Text' },
+      { n: 'calendlyUrl', t: 'url', l: 'Calendly URL', hosts: ['calendly.com'] },
+    ],
+    defaults: { eyebrow: 'Start Here.', heading: 'Book a call', body: '<p></p>', calendlyUrl: '' },
+  },
+  homeHero: {
+    label: 'Home hero',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Title' },
+      { n: 'intro', t: 'rich', l: 'Intro' },
+      { n: 'featureHeading', t: 'plain', l: 'Feature heading' },
+      { n: 'featureBody', t: 'rich', l: 'Feature text' },
+    ],
+    defaults: { heading: 'New heading', intro: '<p></p>', featureHeading: '', featureBody: '<p></p>' },
+  },
+  columnLists: {
+    label: 'Columns of lists',
+    fields: [
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'intro', t: 'rich', l: 'Text above the columns (optional)' },
+      {
+        n: 'columns',
+        t: 'repeater',
+        l: 'Columns',
+        addLabel: 'column',
+        item: [
+          { n: 'title', t: 'plain', l: 'Column title (optional)' },
+          { n: 'body', t: 'rich', l: 'List', lists: true },
+        ],
+      },
+      { n: 'outro', t: 'rich', l: 'Text below the columns (optional)' },
+    ],
+    defaults: {
+      heading: 'New heading',
+      intro: '',
+      columns: [{ title: '', body: '<ul><li>First point</li></ul>' }],
+      outro: '',
+    },
+  },
+  reasonsBanner: {
+    label: 'Banner with numbered reasons',
+    fields: [
+      { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      {
+        n: 'reasons',
+        t: 'repeater',
+        l: 'Reasons',
+        addLabel: 'reason',
+        item: [
+          { n: 'title', t: 'plain', l: 'Reason' },
+          { n: 'text', t: 'text', l: 'Explanation' },
+        ],
+      },
+    ],
+    defaults: { eyebrow: '', heading: 'New heading', reasons: [{ title: '1. First reason', text: '' }] },
+  },
+  introBand: {
+    label: 'Photo band with intro',
+    fields: [
+      { n: 'eyebrow', t: 'plain', l: 'Small line above the heading' },
+      { n: 'heading', t: 'plain', l: 'Heading' },
+      { n: 'body', t: 'rich', l: 'Text' },
+      { n: 'label', t: 'plain', l: 'Button label' },
+      { n: 'href', t: 'url', l: 'Button link' },
+      { n: 'bg', t: 'bgimage', l: 'Background photo' },
+    ],
+    defaults: { eyebrow: '', heading: 'New heading', body: '<p></p>', label: '', href: '', bg: '' },
+  },
+  // Older sections whose content is free-form layout markup. The form cannot
+  // represent it, so the editor shows the section but offers no fields: every
+  // value in it is a layout setting, kept only while it matches what is stored.
+  richSection: {
+    label: 'Custom section',
+    fields: [],
+    defaults: {},
+    locked: true,
+  },
+} satisfies Record<string, BlockSpec>;
+
+export type BlockKind = keyof typeof BLOCK_SPECS;
+
+const SPECS: Record<string, BlockSpec> = BLOCK_SPECS;
+
+export const BLOCK_KINDS = Object.keys(BLOCK_SPECS) as BlockKind[];
+
+export function isBlockKind(kind: string): kind is BlockKind {
+  return Object.hasOwn(BLOCK_SPECS, kind);
+}
+
+// ---------------------------------------------------------------------------
+// Cleaning what the editor sends
+// ---------------------------------------------------------------------------
+
+export interface KindAndBody {
+  kind: string;
+  body: string;
+}
+
+export type CleanBlocksResult = { ok: true; blocks: KindAndBody[] } | { ok: false; error: string };
+
+/** Shown to the editor when a save is refused. */
+export const UNREADABLE_SAVE = 'One of the sections could not be read, so nothing was saved. Reload the page and try again.';
+
+const MAX_ITEMS = 200;
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** One stored value, as a set key: section type + where the field sits + the value. */
+function valueKey(kind: string, path: string, value: unknown): string {
+  return `${kind}\u0000${path}\u0000${JSON.stringify(value)}`;
+}
+
+/** A whole stored section exactly as stored (its type and its raw data), as a set key. */
+function wholeKey(kind: string, body: string): string {
+  return `${kind}\u0000\u0000whole\u0000${body}`;
+}
+
+/**
+ * What the editor form holds for a field that has no stored value: an empty
+ * box, an unticked switch, the first choice, no picture, no items. The editor
+ * script gets this with each field (specsForEditor). It uses it to leave out a
+ * field the section never had and the editor never touched, so a missing value
+ * stays missing: sections render a missing value their own way (a banner
+ * without `shorten` is narrow), and only the form knows what was touched.
+ */
+export function formEmptyValue(field: FieldSpec): unknown {
+  switch (field.t) {
+    case 'toggle':
+      return false;
+    case 'select':
+      return field.opts?.[0]?.[0] ?? '';
+    case 'image':
+      return {};
+    case 'repeater':
+      return [];
+    default:
+      return '';
+  }
+}
+
+/** A field as the editor script receives it: the spec plus the form's empty state for it. */
+export type EditorFieldSpec = FieldSpec & { empty: unknown; item?: EditorFieldSpec[] };
+
+/** The list of section types as handed to the editor script (public/assets/composer.js). */
+export function specsForEditor(): Record<string, Omit<BlockSpec, 'fields'> & { fields: EditorFieldSpec[] }> {
+  const withEmpty = (f: FieldSpec): EditorFieldSpec => ({ ...f, empty: formEmptyValue(f), item: f.item?.map(withEmpty) });
+  return Object.fromEntries(Object.entries(SPECS).map(([kind, spec]) => [kind, { ...spec, fields: spec.fields.map(withEmpty) }]));
+}
+
+/**
+ * Every field value a page already stores (pass its draft AND published
+ * sections). A save uses it to tell a field nobody touched from one an editor
+ * changed: an untouched value is kept exactly, so re-saving cannot damage it.
+ * A section that cannot be read, or is of an unknown type, is recorded only as
+ * a whole.
+ */
+export function storedValues(blocks: KindAndBody[]): Set<string> {
+  const out = new Set<string>();
+  const add = (kind: string, fields: FieldSpec[], data: Record<string, unknown>, prefix: string) => {
+    for (const [name, value] of Object.entries(data)) {
+      const field = fields.find((f) => f.n === name);
+      if (field?.t === 'repeater' && Array.isArray(value)) {
+        for (const item of value) if (isRecord(item)) add(kind, field.item ?? [], item, `${prefix}${name}[].`);
+      } else {
+        out.add(valueKey(kind, prefix + name, value));
+      }
+    }
+  };
+  for (const b of blocks) {
+    // The section as a whole, for the ones this code cannot interpret (see cleanBlocks).
+    out.add(wholeKey(b.kind, b.body));
+    if (!isBlockKind(b.kind)) continue;
+    let data: unknown;
+    try {
+      data = JSON.parse(b.body);
+    } catch {
+      continue;
+    }
+    if (isRecord(data)) add(b.kind, SPECS[b.kind].fields, data, '');
+  }
+  return out;
+}
+
+// Uploaded pictures: the uploader's own fields, holding site paths and srcset
+// lists of them ("/media/uploads/a-800.webp 800w, …"). Every address in a list
+// is checked, so a list cannot smuggle in an outside address after a valid one.
+const IMAGE_SINGLE_KEYS = ['src', 'jpg'];
+const IMAGE_LIST_KEYS = ['webp', 'avif', 'webpset', 'jpgset'];
+const IMAGE_SINGLE = /^\/(?!\/)[\w\-./%+@~]+$/;
+const IMAGE_CANDIDATE = /^\/(?!\/)[\w\-./%+@~]+( [1-9]\d{0,4}[wx])?$/;
+
+function cleanImage(v: unknown): Record<string, unknown> {
+  if (!isRecord(v)) return {};
+  const out: Record<string, unknown> = {};
+  for (const k of IMAGE_SINGLE_KEYS) {
+    const s = v[k];
+    if (typeof s === 'string' && s !== '' && IMAGE_SINGLE.test(s)) out[k] = s;
+  }
+  for (const k of IMAGE_LIST_KEYS) {
+    const s = v[k];
+    if (typeof s === 'string' && s !== '' && s.split(',').every((c) => IMAGE_CANDIDATE.test(c.trim()))) out[k] = s;
+  }
+  for (const k of ['w', 'h']) {
+    const n = v[k];
+    if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 99999) out[k] = n;
+    else if (typeof n === 'string' && /^[1-9]\d{0,4}$/.test(n)) out[k] = n;
+  }
+  if (typeof v.alt === 'string') out.alt = toPlainText(v.alt);
+  return out;
+}
+
+// An uploaded background: exactly the url('/…') the editor writes after an upload.
+const BG_IMAGE = /^url\('\/(?!\/)[\w\-./%+@~]+'\)$/;
+
+/** A link address; with `hosts`, an https address on one of those sites (an embed), else nothing. */
+function cleanUrl(v: string, hosts: string[] | undefined): string {
+  const url = sanitizeUrl(v);
+  if (!hosts || !url) return url;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && hosts.includes(u.hostname) ? url : '';
+  } catch {
+    return '';
+  }
+}
+
+function cleanValue(field: FieldSpec, v: unknown): unknown {
+  switch (field.t) {
+    case 'plain':
+    case 'text':
+      return typeof v === 'string' ? toPlainText(v) : '';
+    case 'rich':
+      return typeof v === 'string' ? sanitizeRich(v) : '';
+    case 'url':
+      return typeof v === 'string' ? cleanUrl(v, field.hosts) : '';
+    case 'toggle':
+      return v === true;
+    case 'select': {
+      const values = (field.opts ?? []).map((o) => o[0]);
+      return typeof v === 'string' && values.includes(v) ? v : (values[0] ?? '');
+    }
+    case 'image':
+      return cleanImage(v);
+    case 'bgimage':
+      return typeof v === 'string' && BG_IMAGE.test(v) ? v : '';
+    case 'repeater':
+      return [];
+  }
+}
+
+function cleanRecord(
+  kind: string,
+  fields: FieldSpec[],
+  data: Record<string, unknown>,
+  prefix: string,
+  stored: Set<string>,
+  defaults: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(data)) {
+    const path = prefix + name;
+    const field = fields.find((f) => f.n === name);
+    if (!field) {
+      // A layout setting the editor does not show (a background, a variant
+      // class, an older section's markup). It is never new: keep it only if the
+      // page already stores it, or it is what a new section of this type starts with.
+      const isDefault = defaults !== undefined && Object.hasOwn(defaults, name) && JSON.stringify(defaults[name]) === JSON.stringify(value);
+      if (isDefault || stored.has(valueKey(kind, path, value))) out[name] = value;
+      continue;
+    }
+    if (field.t === 'repeater') {
+      const items = Array.isArray(value) ? value.slice(0, MAX_ITEMS).filter(isRecord) : [];
+      out[name] = items.map((item) => cleanRecord(kind, field.item ?? [], item, `${path}[].`, stored, undefined));
+      continue;
+    }
+    // Unchanged since it was stored → keep exactly. Changed → clean by its kind.
+    out[name] = stored.has(valueKey(kind, path, value)) ? value : cleanValue(field, value);
+  }
+  return out;
+}
+
+/**
+ * Clean the sections an editor sends before they are stored as the draft.
+ * A section of an unknown type, or one that cannot be read, is kept only if it
+ * is exactly what the page already stores; otherwise the whole save is refused
+ * (nothing is stored). Never stores something new that it could not check.
+ */
+export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksResult {
+  if (!Array.isArray(input)) return { ok: false, error: UNREADABLE_SAVE };
+  const blocks: KindAndBody[] = [];
+  for (const entry of input) {
+    if (!isRecord(entry) || typeof entry.kind !== 'string' || typeof entry.body !== 'string') {
+      return { ok: false, error: UNREADABLE_SAVE };
+    }
+    const kind = entry.kind;
+    let data: unknown;
+    try {
+      data = isBlockKind(kind) ? JSON.parse(entry.body) : undefined;
+    } catch {
+      data = undefined;
+    }
+    if (!isBlockKind(kind) || !isRecord(data)) {
+      // A section this code cannot interpret: a type it does not know, or data
+      // it cannot read (the old cleaner left some like that). The same rule as
+      // for a field: exactly what is stored is kept, untouched, so the rest of
+      // the page can still be edited. Anything else refuses the save.
+      if (!stored.has(wholeKey(kind, entry.body))) return { ok: false, error: UNREADABLE_SAVE };
+      blocks.push({ kind, body: entry.body });
+      continue;
+    }
+    const spec = SPECS[kind];
+    blocks.push({ kind, body: JSON.stringify(cleanRecord(kind, spec.fields, data, '', stored, spec.defaults)) });
+  }
+  return { ok: true, blocks };
+}

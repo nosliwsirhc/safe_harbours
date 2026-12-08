@@ -111,6 +111,40 @@ export interface HomeHeroData {
   featureBody?: string;
 }
 
+/** A heading, optional text, and up to three columns that each hold a list. */
+export interface ColumnListItem {
+  title?: string;
+  body?: string; // rich: the list
+}
+export interface ColumnListsData {
+  heading?: string;
+  intro?: string;
+  columns?: ColumnListItem[];
+  outro?: string;
+}
+
+/** The home "why foster with us" banner: a heading beside numbered reasons. */
+export interface Reason {
+  title?: string;
+  text?: string;
+}
+export interface ReasonsBannerData {
+  eyebrow?: string;
+  heading?: string;
+  reasons?: Reason[];
+}
+
+/** The home "how it works" band: text and a button over a background photo. */
+export interface IntroBandData {
+  eyebrow?: string;
+  heading?: string;
+  body?: string;
+  label?: string;
+  href?: string;
+  ariaLabel?: string; // the button's spoken name, when it differs from its label
+  bg?: string; // CSS background-image value
+}
+
 /** icon-item-row: a heading + a grid of coloured icon cards. */
 export interface ValueCard {
   img?: ZigImage;
@@ -248,19 +282,34 @@ export async function setSettings(entries: Record<string, string>): Promise<void
   if (batch.length) await d.batch(batch);
 }
 
-/** Ordered blocks for a (page, slot) in a given state. Empty list on any error. */
-export async function getBlocks(page: string, slot: string, state: State = 'published'): Promise<Block[]> {
+/**
+ * Ordered blocks for a (page, slot) in a given state. A failure is reported,
+ * not hidden: saving, publishing and the editor use this, because acting on an
+ * empty list after a failed read is how a page gets wiped.
+ */
+export async function getBlocksStrict(page: string, slot: string, state: State): Promise<Block[]> {
   const d = db();
-  if (!d) return [];
-  try {
-    const { results } = await d
-      .prepare('SELECT id, page, slot, kind, body, position FROM content_blocks WHERE page = ? AND slot = ? AND state = ? ORDER BY position ASC')
-      .bind(page, slot, state)
-      .all<Block>();
-    return results;
-  } catch {
-    return [];
-  }
+  if (!d) throw new Error('content: the database is not available');
+  const { results } = await d
+    .prepare('SELECT id, page, slot, kind, body, position FROM content_blocks WHERE page = ? AND slot = ? AND state = ? ORDER BY position ASC')
+    .bind(page, slot, state)
+    .all<Block>();
+  return results;
+}
+
+/** The same read for the public pages, which must never 500: empty list on any error. */
+export async function getBlocks(page: string, slot: string, state: State = 'published'): Promise<Block[]> {
+  return getBlocksStrict(page, slot, state).catch(() => []);
+}
+
+/**
+ * The blocks the editor opens with: the draft if there is one, else the
+ * published version. Throws if either read fails, so the editor never opens an
+ * empty form over a page that has content.
+ */
+export async function getBlocksForEditing(page: string, slot: string): Promise<Block[]> {
+  const draft = await getBlocksStrict(page, slot, 'draft');
+  return draft.length ? draft : getBlocksStrict(page, slot, 'published');
 }
 
 /**
@@ -321,10 +370,17 @@ export async function replaceBlocks(
   await d.batch(stmts);
 }
 
-/** Promote the current draft to published (copies draft rows over published). */
-export async function publish(page: string, slot: string): Promise<void> {
-  const draft = await getBlocks(page, slot, 'draft');
+/**
+ * Promote the current draft to published (copies draft rows over published).
+ * Throws if the draft cannot be read, and publishes nothing when there is no
+ * draft, so a failed read or a stray call can never replace the live page with
+ * nothing. Returns whether anything was published.
+ */
+export async function publish(page: string, slot: string): Promise<boolean> {
+  const draft = await getBlocksStrict(page, slot, 'draft');
+  if (!draft.length) return false;
   await replaceBlocks(page, slot, draft.map((b) => ({ kind: b.kind, body: b.body })), 'published');
+  return true;
 }
 
 /** True if the draft differs from the published version (there's something to publish). */

@@ -24,7 +24,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!isEditableArea(payload.page, payload.slot)) return json({ ok: false, error: 'Unknown page' }, 400);
 
   try {
-    await publish(payload.page, payload.slot);
+    if (!(await publish(payload.page, payload.slot))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
 
     // Flush the now-stale public page from the edge cache so visitors see the
     // change without waiting out the TTL.

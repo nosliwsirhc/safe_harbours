@@ -1,8 +1,8 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
-import { getPage, savePageDraft, deletePage, type Page, type PageBlock } from '../../../lib/landing-pages';
+import { getPageStrict, savePageDraft, deletePage, type Page } from '../../../lib/landing-pages';
 import { isValidCampaignSlug } from '../../../lib/reserved-slugs';
-import { cleanBlock } from '../../../lib/clean-block';
+import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
 
@@ -14,17 +14,6 @@ export const prerender = false;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
-/** Normalise an incoming blocks[] into clean {kind, body} entries (or null if not an array). */
-function cleanBlocks(input: unknown): PageBlock[] | null {
-  if (!Array.isArray(input)) return null;
-  return input.map((b) => {
-    const o = (b ?? {}) as { kind?: unknown; body?: unknown };
-    const kind = typeof o.kind === 'string' ? o.kind : 'text';
-    const body = typeof o.body === 'string' ? o.body : '';
-    return { kind, body: cleanBlock(kind, body) };
-  });
-}
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
@@ -43,17 +32,30 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'That web address can’t be used. Use lowercase letters, numbers and dashes — and not a reserved name.' }, 400);
   }
 
-  // Merge onto the existing draft (or the published copy if no draft yet) so a
-  // metadata-only save keeps the blocks, and a blocks-only save keeps the metadata.
-  let existing: Page | null;
+  // Both stored copies, read once. A failed read refuses the save: merging onto
+  // "nothing" would drop the blocks, and cleaning against "nothing stored" would
+  // strip layout the editor never showed.
+  let draft: Page | null;
+  let published: Page | null;
   try {
-    existing = (await getPage(slug, 'draft')) ?? (await getPage(slug, 'published'));
+    [draft, published] = await Promise.all([getPageStrict(slug, 'draft'), getPageStrict(slug, 'published')]);
   } catch (err) {
     console.error('admin/pages: read existing failed', err);
     return json({ ok: false, error: 'Could not load the page. Please try again.' }, 500);
   }
+  // Merge onto the existing draft (or the published copy if no draft yet) so a
+  // metadata-only save keeps the blocks, and a blocks-only save keeps the metadata.
+  const existing = draft ?? published;
 
-  const blocks = cleanBlocks(payload.blocks);
+  // A metadata-only save sends no blocks. When blocks are sent, fields that match
+  // what the page already stores (draft or published) are kept exactly and only
+  // changed ones are cleaned; a section that cannot be read refuses the save.
+  let blocks: Page['blocks'] | null = null;
+  if (payload.blocks !== undefined) {
+    const cleaned = cleanBlocks(payload.blocks, storedValues([...(draft?.blocks ?? []), ...(published?.blocks ?? [])]));
+    if (!cleaned.ok) return json({ ok: false, error: cleaned.error }, 400);
+    blocks = cleaned.blocks;
+  }
   const merged: Page = {
     slug,
     // title/description are injected into <title> / <meta> — strip to plain text.

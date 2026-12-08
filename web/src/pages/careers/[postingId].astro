@@ -5,6 +5,7 @@
 export const prerender = false;
 
 import ThemeLayout from '../../layouts/ThemeLayout.astro';
+import { jsonForScript } from '../../lib/script-json';
 import { getJob } from '../../lib/jobs';
 import { jobPostingJsonLd } from '../../lib/jobPostingSchema';
 import { site } from '../../data/site';
@@ -62,7 +63,7 @@ const applyUrl = (() => {
 const title = job ? `${job.title} | Careers | Safe Harbours` : 'Position closed | Careers | Safe Harbours';
 ---
 <ThemeLayout name="careers" title={title} description={job?.shortSummary ?? undefined}>
-  {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />}
+  {jsonLd && <script type="application/ld+json" set:html={jsonForScript(jsonLd)} is:inline />}
 
   {job ? (
     <section class="job">

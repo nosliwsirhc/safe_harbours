@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
+import { jsonForScript } from './script-json';
+
+describe('sanitizeRich', () => {
+  it('keeps a table and its cells', () => {
+    const html = '<table><tbody><tr><td><strong>Agency</strong></td><td colspan="2">Overview</td></tr></tbody></table>';
+    expect(sanitizeRich(html)).toBe(html);
+  });
+
+  it('drops the styling the editor adds to table cells, keeping the table', () => {
+    const out = sanitizeRich('<table class="t"><colgroup><col style="width: 75px;"></colgroup><tbody><tr><td style="border: 1px solid black; width: 75px; vertical-align: top;">A</td></tr></tbody></table>');
+    expect(out).toContain('<table>');
+    expect(out).toContain('A</td>');
+    expect(out).not.toContain('border');
+    expect(out).not.toContain('colgroup');
+  });
+
+  it('stores the first line of a table cell without the paragraph the editor adds', () => {
+    const fromEditor = '<table><tbody><tr><td style="border: 1px solid black;"><p><b><strong>Agency</strong></b></p><p>Address</p></td><th><p>Overview</p></th></tr></tbody></table><p>After</p>';
+    expect(sanitizeRich(fromEditor)).toBe('<table><tbody><tr><td><b><strong>Agency</strong></b><p>Address</p></td><th>Overview</th></tr></tbody></table><p>After</p>');
+  });
+
+  it('leaves an unclosed paragraph in a cell alone rather than reaching past the cell', () => {
+    const html = '<table><tbody><tr><td><p>Cell 1</td></tr></tbody></table><p>After</p>';
+    expect(sanitizeRich(html)).toBe(html);
+    const nested = sanitizeRich('<table><tbody><tr><td><p>One</p></td><td><p>Two</p><p>More</p></td></tr></tbody></table>');
+    expect(nested).toBe('<table><tbody><tr><td>One</td><td>Two<p>More</p></td></tr></tbody></table>');
+  });
+
+  it('keeps a small cell span and drops anything else', () => {
+    expect(sanitizeRich('<table><tr><td colspan="2" rowspan="12">a</td><td colspan="1000" rowspan="x">b</td></tr></table>')).toBe('<table><tr><td colspan="2" rowspan="12">a</td><td>b</td></tr></table>');
+  });
+
+  it('keeps centred text and nothing else from a style', () => {
+    const out = sanitizeRich('<p style="text-align: center; color: red; position: fixed;">Hi</p>');
+    expect(out).toMatch(/^<p style="text-align:\s*center;?">Hi<\/p>$/);
+  });
+
+  it('keeps quotes, rules, headings, lists and links', () => {
+    const html = '<blockquote>Q</blockquote><hr><h2>H</h2><ul><li>a</li></ul><p><a href="https://example.org/">x</a></p>';
+    const out = sanitizeRich(html);
+    for (const tag of ['<blockquote>', '<hr', '<h2>', '<ul>', '<li>', '<a href="https://example.org/">']) expect(out).toContain(tag);
+  });
+
+  it('removes script, handlers and unsafe link targets', () => {
+    const out = sanitizeRich('<p onclick="x()">a<script>alert(1)</script><a href="javascript:alert(1)">b</a><img src=x onerror=y></p>');
+    expect(out).not.toMatch(/script|onclick|javascript:|onerror|<img/);
+    expect(out).toContain('a');
+  });
+});
+
+describe('sanitizeUrl and toPlainText', () => {
+  it('accepts site paths, web addresses, mail and phone links only', () => {
+    expect(sanitizeUrl('tel:+19052942137')).toBe('tel:+19052942137');
+    expect(sanitizeUrl('/contact-us')).toBe('/contact-us');
+    expect(sanitizeUrl('https://calendly.com/x')).toBe('https://calendly.com/x');
+    expect(sanitizeUrl('mailto:info@example.org')).toBe('mailto:info@example.org');
+    expect(sanitizeUrl('javascript:alert(1)')).toBe('');
+    expect(sanitizeUrl('//evil.example/x')).toBe('');
+    expect(sanitizeUrl('/\\evil.example/x')).toBe('');
+    expect(sanitizeUrl('/\t/evil.example/x')).toBe('');
+    expect(sanitizeUrl('/resources/is-fostering-right-for-you')).toBe('/resources/is-fostering-right-for-you');
+    expect(sanitizeUrl('/images/hero photo.jpg')).toBe('/images/hero photo.jpg');
+    expect(sanitizeUrl('/\n/evil.example/x')).toBe('');
+    expect(sanitizeUrl('data:text/html,x')).toBe('');
+  });
+
+  it('flattens markup to text', () => {
+    expect(toPlainText('<b>Hello</b>&nbsp;<i>there</i>')).toBe('Hello there');
+  });
+});
+
+describe('jsonForScript', () => {
+  it('cannot close the script tag it is written into, and reads back unchanged', () => {
+    const value = { title: 'A </script><script>alert(1)</script> job', n: 1 };
+    const out = jsonForScript(value);
+    expect(out).not.toContain('</script>');
+    expect(out).not.toContain('<');
+    expect(JSON.parse(out)).toEqual(value);
+  });
+});

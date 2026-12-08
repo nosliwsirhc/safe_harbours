@@ -96,15 +96,22 @@ export async function listArticles(state: State = 'published'): Promise<Article[
   }
 }
 
-export async function getArticle(slug: string, state: State = 'published'): Promise<Article | null> {
+/** One article in one state, or null if there is none. A failed read is reported, not hidden. */
+export async function getArticleStrict(slug: string, state: State): Promise<Article | null> {
   const d = db();
-  if (!d) return null;
-  try {
-    const r = await d.prepare(`SELECT ${COLS} FROM articles WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
-    return r ? toArticle(r) : null;
-  } catch {
-    return null;
-  }
+  if (!d) throw new Error('articles: the database is not available');
+  const r = await d.prepare(`SELECT ${COLS} FROM articles WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
+  return r ? toArticle(r) : null;
+}
+
+/** The same read for the public site, which must never 500: null on any error. */
+export async function getArticle(slug: string, state: State = 'published'): Promise<Article | null> {
+  return getArticleStrict(slug, state).catch(() => null);
+}
+
+/** The article the editor opens with: the draft if there is one, else published. Throws on a failed read. */
+export async function getArticleForEditing(slug: string): Promise<Article | null> {
+  return (await getArticleStrict(slug, 'draft')) ?? (await getArticleStrict(slug, 'published'));
 }
 
 /** Draft if previewing and one exists, else published. */
@@ -178,15 +185,17 @@ export async function saveArticleDraft(a: Article): Promise<void> {
   await upsert('draft', a);
 }
 
-/** Promote the draft to published. Keeps a single featured article live. */
-export async function publishArticle(slug: string): Promise<void> {
-  const draft = await getArticle(slug, 'draft');
-  if (!draft) return;
+/** Promote the draft to published. Keeps a single featured article live. Returns whether anything was published. */
+export async function publishArticle(slug: string): Promise<boolean> {
+  // A failed read throws; "no draft" publishes nothing and says so (returns false).
+  const draft = await getArticleStrict(slug, 'draft');
+  if (!draft) return false;
   await upsert('published', draft);
   if (draft.featured) {
     const d = db();
     if (d) await d.prepare("UPDATE articles SET featured = 0 WHERE slug != ? AND state = 'published'").bind(slug).run();
   }
+  return true;
 }
 
 /** Remove an article entirely (both states). */

@@ -1,5 +1,6 @@
 ---
-// Renders one composer block by its `kind`. A page is a list of these. The
+// Renders one composer block by its `kind`. A page is a list of these. The kinds
+// are listed in lib/blocks.ts; blocks.test.ts fails if one has no renderer here. The
 // data-cms-block index + each component's data-cms-field / data-cms-item hooks
 // let the editor update the live preview in place.
 import Hero from './Hero.astro';
@@ -22,6 +23,9 @@ import Map from './Map.astro';
 import EventSection from './EventSection.astro';
 import RichSection from './RichSection.astro';
 import HomeHero from './HomeHero.astro';
+import ColumnLists from './ColumnLists.astro';
+import ReasonsBanner from './ReasonsBanner.astro';
+import IntroBand from './IntroBand.astro';
 import type {
   Hero as HeroData,
   ZigRow,
@@ -43,6 +47,9 @@ import type {
   EventSectionData,
   RichSectionData,
   HomeHeroData,
+  ColumnListsData,
+  ReasonsBannerData,
+  IntroBandData,
 } from '../lib/content';
 
 interface Props {
@@ -81,6 +88,9 @@ const map = block.kind === 'map' ? parse<MapData>(block.body) : null;
 const eventSection = block.kind === 'eventSection' ? parse<EventSectionData>(block.body) : null;
 const richSection = block.kind === 'richSection' ? parse<RichSectionData>(block.body) : null;
 const homeHero = block.kind === 'homeHero' ? parse<HomeHeroData>(block.body) : null;
+const columnLists = block.kind === 'columnLists' ? parse<ColumnListsData>(block.body) : null;
+const reasonsBanner = block.kind === 'reasonsBanner' ? parse<ReasonsBannerData>(block.body) : null;
+const introBand = block.kind === 'introBand' ? parse<IntroBandData>(block.body) : null;
 ---
 <div class="cms-block-wrap" data-cms-block={index}>
   {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} />}
@@ -160,6 +170,29 @@ const homeHero = block.kind === 'homeHero' ? parse<HomeHeroData>(block.body) : n
   {richSection && <RichSection sectionClass={richSection.sectionClass} body={richSection.body} bg={richSection.bg} innerClass={richSection.innerClass} />}
 
   {homeHero && <HomeHero heading={homeHero.heading} intro={homeHero.intro} featureHeading={homeHero.featureHeading} featureBody={homeHero.featureBody} />}
+
+  {columnLists && (
+    <ColumnLists
+      heading={columnLists.heading}
+      intro={columnLists.intro}
+      columns={columnLists.columns}
+      outro={columnLists.outro}
+    />
+  )}
+
+  {reasonsBanner && <ReasonsBanner eyebrow={reasonsBanner.eyebrow} heading={reasonsBanner.heading} reasons={reasonsBanner.reasons} />}
+
+  {introBand && (
+    <IntroBand
+      eyebrow={introBand.eyebrow}
+      heading={introBand.heading}
+      body={introBand.body}
+      label={introBand.label}
+      href={introBand.href}
+      ariaLabel={introBand.ariaLabel}
+      bg={introBand.bg}
+    />
+  )}
 </div>
 
 <style is:global>

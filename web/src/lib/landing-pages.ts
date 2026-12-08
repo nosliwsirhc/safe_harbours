@@ -48,16 +48,18 @@ function db(): D1Database | null {
 
 const COLS = 'slug, title, description, blocks, noindex, in_nav';
 
+/** The page's sections from its stored JSON. Throws if that JSON is not a list of sections. */
 function parseBlocks(s: string): PageBlock[] {
-  try {
-    const p: unknown = JSON.parse(s);
-    if (!Array.isArray(p)) return [];
-    return p
-      .filter((b): b is { kind?: unknown; body?: unknown } => typeof b === 'object' && b !== null)
-      .map((b) => ({ kind: typeof b.kind === 'string' ? b.kind : 'text', body: typeof b.body === 'string' ? b.body : '' }));
-  } catch {
-    return [];
-  }
+  const p: unknown = JSON.parse(s);
+  if (!Array.isArray(p)) throw new Error('landing-pages: stored blocks are not a list');
+  return p.map((b: unknown) => {
+    // Each entry must be a section: a type and its data as text. Reading a
+    // damaged entry as an empty text section would lose it on the next save.
+    if (typeof b !== 'object' || b === null) throw new Error('landing-pages: a stored block is not a section');
+    const { kind, body } = b as { kind?: unknown; body?: unknown };
+    if (typeof kind !== 'string' || typeof body !== 'string') throw new Error('landing-pages: a stored block is not a section');
+    return { kind, body };
+  });
 }
 
 function toPage(r: Row): Page {
@@ -71,15 +73,22 @@ function toPage(r: Row): Page {
   };
 }
 
-export async function getPage(slug: string, state: State = 'published'): Promise<Page | null> {
+/** One page in one state, or null if there is none. A failed read is reported, not hidden. */
+export async function getPageStrict(slug: string, state: State): Promise<Page | null> {
   const d = db();
-  if (!d) return null;
-  try {
-    const r = await d.prepare(`SELECT ${COLS} FROM pages WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
-    return r ? toPage(r) : null;
-  } catch {
-    return null;
-  }
+  if (!d) throw new Error('landing-pages: the database is not available');
+  const r = await d.prepare(`SELECT ${COLS} FROM pages WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
+  return r ? toPage(r) : null;
+}
+
+/** The same read for the public site, which must never 500: null on any error. */
+export async function getPage(slug: string, state: State = 'published'): Promise<Page | null> {
+  return getPageStrict(slug, state).catch(() => null);
+}
+
+/** The page the editor opens with: the draft if there is one, else published. Throws on a failed read. */
+export async function getPageForEditing(slug: string): Promise<Page | null> {
+  return (await getPageStrict(slug, 'draft')) ?? (await getPageStrict(slug, 'published'));
 }
 
 // --- Isolate-global published-lookup cache -------------------------------------
@@ -165,11 +174,13 @@ export async function savePageDraft(p: Page): Promise<void> {
 }
 
 /** Promote the draft to published. Caller flushes the edge cache + invalidates the lookup cache. */
-export async function publishPage(slug: string): Promise<void> {
-  const draft = await getPage(slug, 'draft');
-  if (!draft) return;
+export async function publishPage(slug: string): Promise<boolean> {
+  // A failed read throws; "no draft" publishes nothing and says so (returns false).
+  const draft = await getPageStrict(slug, 'draft');
+  if (!draft) return false;
   await upsert('published', draft);
   invalidatePageCache(slug);
+  return true;
 }
 
 /** Remove a page entirely (both states). */

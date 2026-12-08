@@ -6,13 +6,24 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { getArticleForView, listAdminArticles, hasUnpublishedChanges } from '../../../lib/articles';
+import { listAdminArticles, hasUnpublishedChanges, getArticleForEditing, type Article } from '../../../lib/articles';
 import '../../../styles/admin-editor.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
 const slug = Astro.params.slug ?? '';
-const article = await getArticleForView(slug, true);
+// A failed read must not open the live article in place of an unreadable draft:
+// the next autosave would overwrite that draft. Refuse to open the editor instead.
+let article: Article | null;
+try {
+  article = await getArticleForEditing(slug);
+} catch (err) {
+  console.error('admin/articles: load failed', err);
+  return new Response('The article could not be loaded just now, so the editor was not opened. Nothing was changed. Reload to try again.', {
+    status: 503,
+    headers: { 'content-type': 'text/plain; charset=utf-8' },
+  });
+}
 if (!article) return Astro.redirect('/admin/articles');
 
 const all = await listAdminArticles();
@@ -24,7 +35,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
 ---
 <AdminLayout title={`Editing ${article.title}`} active="articles">
   <div id="errbar" class="errbar" role="alert" hidden>
-    ⚠ Couldn’t save your changes — check your connection.
+    ⚠ <span id="errmsg">Couldn’t save your changes — check your connection.</span>
     <button type="button" id="retry">Try again</button>
   </div>
   <div class="editor">
@@ -114,7 +125,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
 
         <section class="group group--content">
           <h2 class="group-head">Article content</h2>
-          <div class="rt" data-rt-label="Article body">
+          <div class="rt" data-rt-label="Article body" data-rt-tables>
           <div class="rt-toolbar" role="toolbar" aria-label="Text formatting">
             <button type="button" data-rt="h2" title="Heading" aria-label="Heading">H2</button>
             <button type="button" data-rt="h3" title="Subheading" aria-label="Subheading">H3</button>
@@ -207,7 +218,15 @@ const previewSrc = `/resources/${slug}?preview=1`;
     });
 
     const setState = (s) => { saveEl.dataset.state = s; saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved'; };
-    const showError = () => { errbar.hidden = false; };
+    // The server's own message when it refused the save or the publish; else the connection hint.
+    const errmsg = document.getElementById('errmsg');
+    // `retry`: offer "Try again" only when trying again can help.
+    const retryBtn = document.getElementById('retry');
+    const showError = (msg, retry = true) => {
+      errmsg.textContent = msg || 'Couldn’t save your changes — check your connection.';
+      retryBtn.hidden = !retry;
+      errbar.hidden = false;
+    };
     const hideError = () => { errbar.hidden = true; };
     function markPending(p) {
       publishBtn.disabled = !p;
@@ -242,9 +261,9 @@ const previewSrc = `/resources/${slug}?preview=1`;
       lastSave = save;
       try {
         const res = await fetch('/api/admin/articles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-        const ok = (await res.json()).ok;
-        if (ok) { setState('saved'); hideError(); markPending(true); return true; }
-        setState('error'); showError(); return false;
+        const d = await res.json();
+        if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
+        setState('error'); showError(d.error, res.status >= 500); return false;
       } catch { setState('error'); showError(); return false; }
     }
     const schedule = (fn) => { clearTimeout(timer); timer = setTimeout(fn, 800); };
@@ -298,12 +317,14 @@ const previewSrc = `/resources/${slug}?preview=1`;
       publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
       try {
         clearTimeout(timer);
-        await save();
+        // If the latest edit can't be saved, stop: publishing now would put the
+        // older draft live and report success.
+        if (!(await save())) { publishBtn.textContent = 'Publish changes'; markPending(true); return; }
         const res = await fetch('/api/admin/articles/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug }) });
         publishBtn.textContent = 'Publish changes';
-        const ok = (await res.json()).ok;
-        markPending(!ok);
-        if (ok) { hideError(); preview.contentWindow.location.reload(); } else showError();
+        const d = await res.json();
+        markPending(!d.ok);
+        if (d.ok) { hideError(); preview.contentWindow.location.reload(); } else showError(d.error, false);
       } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
     });
   </script>
