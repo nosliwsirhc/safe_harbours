@@ -12,7 +12,7 @@ export const FOSTER_PARENT_ROLE = 'Recruitment: Foster Parents';
 /** The foster-parent form's screening questions, as WordPress asks them. The keys are FileDrop's. */
 export const SCREENING_QUESTIONS = [
   { key: 'crimeConviction', label: 'Serious crime', question: 'Has anyone in your home ever been convicted of a serious crime and/or a crime involving a child?' },
-  { key: 'childWelfareInvestigation', label: 'Child welfare investigation', question: 'Has anyone in your home ever been the subject of a child welfare investigation?' },
+  { key: 'childWelfareInvestigation', label: 'Child welfare', question: 'Has anyone in your home ever been the subject of a child welfare investigation?' },
   { key: 'substanceUse', label: 'Substance abuse', question: 'Do any of the people in your home have any active substance abuse issues (alcoholism, drug abuse)?' },
   { key: 'smoking', label: 'Smoking', question: 'Do any of the people in your home smoke any recreational products (tobacco, marijuana)?' },
 ] as const;

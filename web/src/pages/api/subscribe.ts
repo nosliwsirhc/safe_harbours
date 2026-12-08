@@ -1,10 +1,10 @@
 import type { APIRoute } from 'astro';
-import { env as workerEnv } from 'cloudflare:workers';
 import { isValidEmail, oneLine, textField } from '../../lib/form';
 import { renderEmail } from '../../lib/email';
 import { thankYouPathFor } from '../../lib/content';
 import { checkTurnstile } from '../../lib/turnstile';
 import { json } from '../../lib/json-response';
+import { workerSetting } from '../../lib/worker-env';
 import { contactTo, resendApiKey, sendEmail } from '../../lib/resend';
 
 // On-demand newsletter signup. Adds the subscriber to the account's Resend
@@ -15,7 +15,6 @@ import { contactTo, resendApiKey, sendEmail } from '../../lib/resend';
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request, clientAddress }) => {
-  const env = workerEnv as unknown as Record<string, string | undefined>;
 
   let raw: unknown;
   try {
@@ -32,7 +31,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // The form's spam check (Cloudflare Turnstile) must pass. A site deployed
   // without its secret refuses the form; it does not wave everything through.
   const check = await checkTurnstile({
-    secret: env.TURNSTILE_SECRET_KEY,
+    secret: workerSetting('TURNSTILE_SECRET_KEY'),
     token: textField(data.token, 4000),
     ip: clientAddress,
     dev: import.meta.env.DEV,

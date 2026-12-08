@@ -1,11 +1,10 @@
 import type { APIRoute } from 'astro';
-// Worker environment (bindings, vars, secrets).
-import { env as workerEnv } from 'cloudflare:workers';
 import { isValidEmail, isValidPhone, oneLine, textField } from '../../lib/form';
 import { renderEmail } from '../../lib/email';
 import { thankYouPathFor } from '../../lib/content';
 import { checkTurnstile } from '../../lib/turnstile';
 import { json } from '../../lib/json-response';
+import { workerSetting } from '../../lib/worker-env';
 import { MAX_MESSAGE, MAX_TEXT, isFosterParentEnquiry, readScreening, screeningRows, type Enquiry } from '../../lib/enquiry';
 import { forwardToFileDrop, type KeepAlive } from '../../lib/filedrop';
 import { contactTo, resendApiKey, sendEmail } from '../../lib/resend';
@@ -22,7 +21,6 @@ function keepAlive(locals: unknown): KeepAlive | undefined {
 }
 
 export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
-  const env = workerEnv as unknown as Record<string, string | undefined>;
 
   let raw: unknown;
   try {
@@ -55,7 +53,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   // 1) The form's spam check (Cloudflare Turnstile) must pass. A site deployed
   //    without its secret refuses the form; it does not wave everything through.
   const check = await checkTurnstile({
-    secret: env.TURNSTILE_SECRET_KEY,
+    secret: workerSetting('TURNSTILE_SECRET_KEY'),
     token: textField(data.token, 4000),
     ip: clientAddress,
     dev: import.meta.env.DEV,
