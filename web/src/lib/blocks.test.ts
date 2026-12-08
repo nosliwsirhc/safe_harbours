@@ -1,27 +1,8 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BLOCK_KINDS, BLOCK_SPECS, cleanBlocks, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { readWeb as read, seededPages } from './seed-rows';
 
-const web = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
-const read = (path: string) => readFileSync(web(path), 'utf8');
 const specs: Record<string, BlockSpec> = BLOCK_SPECS;
-
-/** Every page's sections as the seed files store them: { page: [{ kind, body }] }. */
-function seededPages(): Record<string, KindAndBody[]> {
-  // [\s\S], not ".": some stored text holds a U+2028 line separator, which "." does not match.
-  const row = /^INSERT INTO content_blocks \(page,slot,kind,body,position,state,updated_at\) VALUES \('([^']+)','[^']+','([^']+)','([\s\S]*)',\d+,'[a-z]+','[^']*'\);$/;
-  const pages: Record<string, KindAndBody[]> = {};
-  for (const file of readdirSync(web('db')).filter((f) => /^seed-.*\.sql$/.test(f))) {
-    for (const line of read(`db/${file}`).split('\n')) {
-      const m = row.exec(line);
-      if (m) (pages[m[1]] ??= []).push({ kind: m[2], body: m[3].replaceAll("''", "'") });
-      // A seeded section this reader cannot parse would silently drop out of every test below.
-      else if (line.startsWith('INSERT INTO content_blocks')) throw new Error(`${file}: could not read a seed row: ${line.slice(0, 120)}`);
-    }
-  }
-  return pages;
-}
 
 /**
  * What the editor form sends back for a section nobody touched: the same values,

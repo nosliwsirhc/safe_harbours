@@ -109,12 +109,12 @@ export async function getArticle(slug: string, state: State = 'published'): Prom
   return getArticleStrict(slug, state).catch(() => null);
 }
 
-/** Draft if previewing and one exists, else published. */
 /** The article the editor opens with: the draft if there is one, else published. Throws on a failed read. */
 export async function getArticleForEditing(slug: string): Promise<Article | null> {
   return (await getArticleStrict(slug, 'draft')) ?? (await getArticleStrict(slug, 'published'));
 }
 
+/** Draft if previewing and one exists, else published. */
 export async function getArticleForView(slug: string, preview: boolean): Promise<Article | null> {
   if (preview) {
     const draft = await getArticle(slug, 'draft');

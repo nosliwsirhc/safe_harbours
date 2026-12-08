@@ -167,7 +167,9 @@
   const specOf = (kind) => (Object.hasOwn(SPECS, kind) ? SPECS[kind] : { label: 'Unknown section', fields: [], defaults: {}, locked: true });
   const defaultsOf = (kind) => JSON.parse(JSON.stringify(specOf(kind).defaults || {}));
   // Default value for a freshly-added repeater sub-field.
-  const subDefault = (sf) => sf.t === 'image' ? {} : sf.t === 'toggle' ? false : sf.t === 'rich' ? '<p></p>' : sf.t === 'select' ? (sf.opts[0] ? sf.opts[0][0] : '') : '';
+  // A new list item starts from each field's empty state (sent with the field),
+  // except formatted text, which starts as an empty paragraph to type into.
+  const subDefault = (sf) => sf.t === 'rich' ? '<p></p>' : JSON.parse(JSON.stringify(sf.empty ?? ''));
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const bgUrl = (v) => { const m = /url\(['"]?([^'")]+)/.exec(v || ''); return m ? m[1] : ''; };
   // Render one field's editor UI. `attr` is the data-attribute the value input
@@ -191,7 +193,11 @@
   // data-subfield so a block's own collect() never picks them up).
   // An item carries its whole stored value (data-extra) and the sub-fields it has
   // no stored value for (data-absent), exactly as a section card does.
-  function repeaterItemHtml(f, data) {
+  const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  function repeaterItemHtml(f, item) {
+    // A stored item that is not an object (a hand-edited row) is treated as empty;
+    // the server would drop it anyway.
+    const data = isRecord(item) ? item : undefined;
     const sub = f.item.map((sf) => fieldHtml(sf, data ? data[sf.n] : undefined, 'data-subfield')).join('');
     const absent = data ? f.item.filter((sf) => !(sf.n in data)).map((sf) => sf.n) : [];
     const carry = `data-extra="${esc(JSON.stringify(data || {}))}" data-absent="${esc(JSON.stringify(absent))}"`;
@@ -436,11 +442,15 @@
 
   for (const blk of blocks) {
     let data; try { data = JSON.parse(blk.body); } catch {}
-    const readable = data !== null && typeof data === 'object' && !Array.isArray(data);
     // Never open blank fields over content that couldn't be read: the next save
-    // would store the blanks in its place.
-    if (readable && Object.hasOwn(SPECS, blk.kind)) list.appendChild(makeCard(blk.kind, data));
-    else list.appendChild(makeCard(blk.kind, {}, blk.body));
+    // would store the blanks in its place. And never let one section that fails
+    // to draw stop the ones after it from loading: fall back to the locked card,
+    // which is sent back exactly as stored.
+    let card;
+    if (isRecord(data) && Object.hasOwn(SPECS, blk.kind)) {
+      try { card = makeCard(blk.kind, data); } catch { card = undefined; }
+    }
+    list.appendChild(card || makeCard(blk.kind, {}, blk.body));
   }
   if (config.single && cards().length === 0) {
     list.appendChild(makeCard(config.single, defaultsOf(config.single)));

@@ -4,27 +4,11 @@
 // admin page loads it, and checks what it sends when an editor saves. Together
 // with the server's cleaner this is the whole save path: stored section → form
 // → what the form posts → cleanBlocks → what gets stored.
-import { readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOCK_KINDS, cleanBlocks, specsForEditor, storedValues, type KindAndBody } from './blocks';
+import { readWeb, seededPages } from './seed-rows';
 
-// Tests run from the web/ folder. (The DOM environment replaces the global URL, so no file URLs here.)
-const web = (path: string) => resolve(process.cwd(), path);
-const composerSource = readFileSync(web('public/assets/composer.js'), 'utf8');
-
-function seededPages(): Record<string, KindAndBody[]> {
-  const row = /^INSERT INTO content_blocks \(page,slot,kind,body,position,state,updated_at\) VALUES \('([^']+)','[^']+','([^']+)','([\s\S]*)',\d+,'[a-z]+','[^']*'\);$/;
-  const pages: Record<string, KindAndBody[]> = {};
-  for (const file of readdirSync(web('db')).filter((f) => /^seed-.*\.sql$/.test(f))) {
-    for (const line of readFileSync(web(`db/${file}`), 'utf8').split('\n')) {
-      const m = row.exec(line);
-      if (m) (pages[m[1]] ??= []).push({ kind: m[2], body: m[3].replaceAll("''", "'") });
-      else if (line.startsWith('INSERT INTO content_blocks')) throw new Error(`${file}: could not read a seed row`);
-    }
-  }
-  return pages;
-}
+const composerSource = readWeb('public/assets/composer.js');
 
 interface SavePayload {
   blocks: KindAndBody[];
@@ -80,7 +64,8 @@ function openEditor(blocks: KindAndBody[]) {
   return { save, card, change };
 }
 
-const parse = (b: KindAndBody) => JSON.parse(b.body) as Record<string, unknown>;
+/** A section as its type plus its data, so comparisons cover both. */
+const parse = (b: KindAndBody) => ({ kind: b.kind, data: JSON.parse(b.body) as Record<string, unknown> });
 
 beforeEach(() => {
   vi.useFakeTimers(); // the form debounces its autosave; nothing here should fire later
@@ -104,7 +89,7 @@ describe('the editor form', () => {
     const stored = [{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) }];
     const editor = openEditor(stored);
     editor.change(editor.card(0).querySelector('[data-field="heading"]'), (el) => { el.value = 'Our Purpose, edited'; });
-    expect(parse(editor.save()[0])).toEqual({ heading: 'Our Purpose, edited', body: '<p>x</p>' });
+    expect(parse(editor.save()[0]).data).toEqual({ heading: 'Our Purpose, edited', body: '<p>x</p>' });
   });
 
   it('sends a setting once the editor changes it, including changing it back', () => {
@@ -112,17 +97,30 @@ describe('the editor form', () => {
     const editor = openEditor(stored);
     const toggle = editor.card(0).querySelector('[data-field="shorten"]');
     editor.change(toggle, (el) => { el.checked = true; });
-    expect(parse(editor.save()[0]).shorten).toBe(true);
+    expect(parse(editor.save()[0]).data.shorten).toBe(true);
     editor.change(toggle, (el) => { el.checked = false; });
-    expect(parse(editor.save()[0]).shorten).toBe(false);
+    expect(parse(editor.save()[0]).data.shorten).toBe(false);
   });
 
   it('treats list items the same way, and keeps values in them the form does not show', () => {
     const stored = [{ kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: [{ q: 'One?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }] }) }];
     const editor = openEditor(stored);
-    expect(parse(editor.save()[0])).toEqual({ heading: 'FAQ', items: [{ q: 'One?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }] });
+    expect(parse(editor.save()[0]).data).toEqual({ heading: 'FAQ', items: [{ q: 'One?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }] });
     editor.change(editor.card(0).querySelector('[data-rep-item] [data-subfield="q"]'), (el) => { el.value = 'One, edited?'; });
-    expect(parse(editor.save()[0]).items).toEqual([{ q: 'One, edited?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }]);
+    expect(parse(editor.save()[0]).data.items).toEqual([{ q: 'One, edited?', note: 'kept' }, { q: 'Two?', a: '<p>2</p>' }]);
+  });
+
+  // A hand-edited row could hold a list whose items are not objects. The form
+  // must not stop half-way through loading: the sections after it would never be
+  // drawn, and the next save would store the page without them.
+  it('still draws every section when one holds a list of the wrong shape', () => {
+    const stored = [
+      { kind: 'faqs', body: JSON.stringify({ heading: 'FAQ', items: ['just text', 7, { q: 'Real?', a: '<p>yes</p>' }] }) },
+      { kind: 'heading', body: JSON.stringify({ text: 'After it' }) },
+    ];
+    const editor = openEditor(stored);
+    expect(document.querySelectorAll('[data-block]').length).toBe(2);
+    expect(editor.save().length).toBe(2);
   });
 
   it('sends a section it cannot interpret back untouched, and shows no fields for it', () => {

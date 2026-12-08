@@ -56,7 +56,8 @@ script, and these gaps, all fixed before merge:
 
 - The form fills in a field a section never had, so a save turned "missing"
   into an explicit empty value. Our Story's banner would have gone from narrow
-  to wide. Missing now stays missing (server and editor script), and the tests
+  to wide. Missing now stays missing (first on the server and in the editor script;
+  later in the editor script only, see below), and the tests
   send what a real form sends.
 - Campaign pages and articles still saved after a failed read. They now use
   reads that report failure, as fixed pages did.
