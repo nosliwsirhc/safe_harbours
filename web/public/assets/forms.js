@@ -139,6 +139,12 @@
       formError(form, '');
 
       var fields = form.querySelectorAll('.sh-field');
+      // No spam-check key on this build: say so at once, before asking the
+      // visitor to correct anything.
+      if (form.querySelector('.cf-turnstile') && !tsKey()) {
+        formError(form, 'This form is not available right now. Please call or email us.');
+        return;
+      }
       for (var i = 0; i < fields.length; i++) setFieldError(fields[i], '');
       var errs = validate(form);
       if (errs.length) {
@@ -149,10 +155,6 @@
 
       var tokenEl = form.querySelector('[name="cf-turnstile-response"]');
       var token = tokenEl ? tokenEl.value : '';
-      if (form.querySelector('.cf-turnstile') && !tsKey()) {
-        formError(form, 'This form is not available right now. Please call us.');
-        return;
-      }
       if (form.querySelector('.cf-turnstile') && !token) {
         formError(form, 'Please complete the verification, then submit again.');
         return;

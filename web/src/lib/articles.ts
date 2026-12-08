@@ -1,8 +1,9 @@
 // Reads/writes resource articles from D1 (binding: DB). Same draft/published
 // model as lib/content.ts: one row per (slug, state). The public /resources
 // pages read 'published'; the admin writes/reads 'draft' and Publish copies
-// draft → published. Every read is wrapped so a page can never 500.
-import { db } from './db';
+// draft → published. The public pages' reads are wrapped so a page can never
+// 500; the `…Strict` reads, the writes and the delete report a failure.
+import { db, requireDb } from './db';
 
 export type State = 'draft' | 'published';
 
@@ -93,8 +94,7 @@ export async function listArticles(state: State = 'published'): Promise<Article[
 
 /** One article in one state, or null if there is none. A failed read is reported, not hidden. */
 export async function getArticleStrict(slug: string, state: State): Promise<Article | null> {
-  const d = db();
-  if (!d) throw new Error('articles: the database is not available');
+  const d = requireDb();
   const r = await d.prepare(`SELECT ${COLS} FROM articles WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
   return r ? toArticle(r) : null;
 }
@@ -120,8 +120,7 @@ export async function getArticleForView(slug: string, preview: boolean): Promise
 
 /** One entry per article for the admin, newest first, with status flags. Throws on a failed read. */
 export async function listAdminArticlesStrict(): Promise<AdminArticle[]> {
-  const d = db();
-  if (!d) throw new Error('articles: the database is not available');
+  const d = requireDb();
   // 'published' before 'draft' so draft fields (the latest edit) win on display.
   const { results } = await d
     .prepare('SELECT slug, state, title, date, category FROM articles ORDER BY state DESC')
@@ -140,8 +139,7 @@ export async function listAdminArticlesStrict(): Promise<AdminArticle[]> {
 }
 
 async function upsert(state: State, a: Article): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   await d
     .prepare(
       `INSERT INTO articles (slug, state, title, hero_image, thumbnail, excerpt, author, date, category, related, index_order, featured, body, updated_at)
@@ -194,8 +192,7 @@ export async function publishArticle(slug: string): Promise<boolean> {
 
 /** Remove an article entirely (both states). Throws if it could not be removed. */
 export async function deleteArticle(slug: string): Promise<void> {
-  const d = db();
-  if (!d) throw new Error('articles: the database is not available');
+  const d = requireDb();
   await d.prepare('DELETE FROM articles WHERE slug = ?').bind(slug).run();
 }
 

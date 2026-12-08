@@ -2,8 +2,9 @@
 // cache lookup, so a retired/moved URL 301s straight from the edge. The whole set
 // is small and read on nearly every request, so it's held in an isolate-global
 // ~60s map (one D1 read per isolate per window) rather than a query per request.
-// Every read is wrapped so a failure can never break request handling.
-import { db } from './db';
+// The read that serves visitors is wrapped so a failure can never break request
+// handling; the admin's reads, and every write and delete, report a failure.
+import { db, requireDb } from './db';
 import { normalizePath, targetPath } from './redirect-target';
 
 export interface Redirect {
@@ -61,16 +62,14 @@ export async function lookupRedirect(pathname: string): Promise<{ to: string; st
 
 /** All redirects, sorted by source path. Throws on a failed read. */
 export async function listRedirectsStrict(): Promise<Redirect[]> {
-  const d = db();
-  if (!d) throw new Error('redirects: the database is not available');
+  const d = requireDb();
   const { results } = await d.prepare('SELECT from_path, to_path, status FROM redirects ORDER BY from_path').all<Row>();
   return results.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status === 302 ? 302 : 301 }));
 }
 
 /** Upsert a redirect (keyed by from_path). Caller validates + cycle-checks first. */
 export async function saveRedirect(from: string, to: string, status: number): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   await d
     .prepare(
       `INSERT INTO redirects (from_path, to_path, status, updated_at) VALUES (?, ?, ?, ?)
@@ -83,8 +82,7 @@ export async function saveRedirect(from: string, to: string, status: number): Pr
 
 /** Remove a redirect by its source path. Throws if it could not be removed. */
 export async function deleteRedirect(from: string): Promise<void> {
-  const d = db();
-  if (!d) throw new Error('redirects: the database is not available');
+  const d = requireDb();
   await d.prepare('DELETE FROM redirects WHERE from_path = ?').bind(normalizePath(from)).run();
   invalidateRedirectCache();
 }

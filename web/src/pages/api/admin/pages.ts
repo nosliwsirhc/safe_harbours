@@ -83,8 +83,9 @@ export const DELETE: APIRoute = async ({ request }) => {
   } catch {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
-  // Deleting takes the address exactly as stored (lowercased), so a page saved
-  // with a stray slash by an older version can still be removed.
+  // Deleting takes the address exactly as stored (lowercased), not normalised,
+  // so this endpoint can still remove a page that an older version saved with a
+  // stray slash. No screen can open such a page; it takes a direct call here.
   const slug = typeof payload.slug === 'string' ? payload.slug.trim().toLowerCase() : '';
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 

@@ -46,11 +46,13 @@ from `pages/` or `components/`.
   describe section types anywhere else. See `docs/cms.md`.
 - **A read that feeds a save, a publish or an editor must report failure**
   (`getBlocksStrict`, `getPageStrict`, `getArticleStrict` and the `…ForEditing`
-  readers). Hold new and changed code to this. It is already true for saving,
-  publishing and opening the page, campaign-page and article editors. It is not
-  yet true everywhere in `/admin`: the settings page, the list pages and the
-  "unpublished changes" checks still use lenient reads that return "nothing" on
-  an error, as the public pages do.
+  readers, and the `…Strict` list and settings readers). An admin screen whose
+  read fails answers with `notLoaded` (`lib/admin-load-error.ts`) instead of
+  opening empty. Hold new and changed code to this. One lenient read is left in
+  `/admin`: the "unpublished changes" label.
+- **The admin area has one sign-in gate**, in `src/middleware.ts`
+  (`lib/admin-gate.ts`). A new admin page or endpoint still starts with its own
+  `isAuthed` check; the gate is the backstop, not a reason to leave it out.
 - **Run the tests** (`~/.agents/bin/heavy-run npm test` in `web/`) before a pull
   request. `lib/composer.test.ts` runs
   the real editor script; if you change `public/assets/composer.js` or

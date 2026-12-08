@@ -58,7 +58,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
-| Auth | `lib/admin.ts` (Cloudflare Access JWT; the password works only while Access is not configured). `middleware.ts` asks `lib/admin-gate.ts` which paths need sign-in and refuses the rest before any admin page or endpoint runs; each of those also checks for itself |
+| Auth | `lib/admin.ts` (Cloudflare Access JWT; the password works only while Access is not configured). `middleware.ts` asks `lib/admin-gate.ts` which requests need sign-in, judged on the path as the router decoded it and on the route that matched, and refuses the rest before any admin page or endpoint runs; each of those also checks for itself |
 
 ### Security model (important)
 

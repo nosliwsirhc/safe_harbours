@@ -10,7 +10,7 @@
    Use: const r = await window.shUploadImage(file);  →  { ok: true, img } or
    { ok: false, error }. It never throws. */
 (function () {
-  var MAX_SIDE = 2400; // pixels on the longer side; the server accepts up to 3000
+  var MAX_SIDE = 2400; // pixels on the longer side; the server's limit (api/admin/upload.ts) is the same
 
   async function shrink(file) {
     if (typeof createImageBitmap !== 'function') return file;

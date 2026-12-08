@@ -1,11 +1,12 @@
 // Reads/writes the editable site content from D1 (binding: DB — the same
-// database the careers board uses). Every read is wrapped so a page can never
-// 500: on any error it falls back to empty, like lib/jobs.ts.
+// database the careers board uses). The public pages' reads are wrapped so a
+// page can never 500 (empty on any error, like lib/jobs.ts); the `…Strict`
+// reads and the writes report a failure.
 //
 // DRAFT vs PUBLISHED: every row has a `state`. The public site reads 'published';
 // the admin writes/reads 'draft'. Editors can change drafts freely without
 // affecting the live site, then hit Publish (copies draft → published).
-import { db } from './db';
+import { requireDb } from './db';
 import { safeFormConversions, conversionFor } from './form-conversions';
 
 export type State = 'draft' | 'published';
@@ -262,8 +263,7 @@ export async function getSettings(): Promise<Record<string, string>> {
 
 /** All settings, for a screen that will save them back. A failed read is reported, not hidden. */
 export async function getSettingsStrict(): Promise<Record<string, string>> {
-  const d = db();
-  if (!d) throw new Error('content: the database is not available');
+  const d = requireDb();
   const { results } = await d.prepare('SELECT k, v FROM settings').all<{ k: string; v: string }>();
   const out: Record<string, string> = {};
   for (const r of results) out[r.k] = r.v;
@@ -283,10 +283,9 @@ export async function thankYouPathFor(formKey: string): Promise<string | undefin
   }
 }
 
-/** Upsert a batch of settings. No-op if the binding is missing. */
+/** Upsert a batch of settings. Throws if they could not be saved. */
 export async function setSettings(entries: Record<string, string>): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   const stmt = d.prepare('INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
   const batch = Object.entries(entries).map(([k, v]) => stmt.bind(k, v));
   if (batch.length) await d.batch(batch);
@@ -298,8 +297,7 @@ export async function setSettings(entries: Record<string, string>): Promise<void
  * empty list after a failed read is how a page gets wiped.
  */
 export async function getBlocksStrict(page: string, slot: string, state: State): Promise<Block[]> {
-  const d = db();
-  if (!d) throw new Error('content: the database is not available');
+  const d = requireDb();
   const { results } = await d
     .prepare('SELECT id, page, slot, kind, body, position FROM content_blocks WHERE page = ? AND slot = ? AND state = ? ORDER BY position ASC')
     .bind(page, slot, state)
@@ -344,8 +342,7 @@ export async function replaceBlocks(
   blocks: { kind: string; body: string }[],
   state: State = 'draft',
 ): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   const now = new Date().toISOString();
   const stmts = [d.prepare('DELETE FROM content_blocks WHERE page = ? AND slot = ? AND state = ?').bind(page, slot, state)];
   blocks.forEach((b, i) => {

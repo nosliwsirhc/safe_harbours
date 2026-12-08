@@ -11,9 +11,10 @@ export const prerender = false;
 
 const MAX_BYTES = 8 * 1024 * 1024; // cap input so the Worker resize stays within budget
 // Decoding takes 4 bytes per pixel, several times over, inside a Worker's 128 MB.
-// The admin screens shrink a picture to 2400 before sending (upload-image.js);
-// this is the limit for one that arrives larger anyway.
-const MAX_SIDE = 3000;
+// The admin screens shrink a picture to this size before sending
+// (upload-image.js, the same number); one that arrives larger anyway is refused.
+// At most 2400 × 2400 is about 23 MB decoded.
+const MAX_SIDE = 2400;
 const WIDTHS = [480, 768, 1024, 1536];
 
 export const POST: APIRoute = async ({ request }) => {

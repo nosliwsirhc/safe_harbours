@@ -117,11 +117,18 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
           const cancel = () => { c.remove(); btn.style.display = ''; };
           c.querySelector('.no').addEventListener('click', cancel);
           c.querySelector('.yes').addEventListener('click', async () => {
+            let why = 'Could not reach the server.';
             try {
               const res = await fetch('/api/admin/articles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'delete', slug: btn.dataset.slug }) });
-              if ((await res.json()).ok) { row.remove(); return; }
+              const data = await res.json();
+              if (data.ok) { row.remove(); return; }
+              why = data.error || 'Could not delete.';
             } catch {}
+            // Not deleted: put the button back and say so next to it.
             cancel();
+            let note = row.querySelector('.delerr');
+            if (!note) { note = document.createElement('span'); note.className = 'delerr'; note.setAttribute('role', 'alert'); note.style.cssText = 'color: var(--danger); font-size: 0.85rem; font-weight: 600;'; btn.after(note); }
+            note.textContent = ' ' + why;
           });
           c.querySelector('.yes').focus();
         });

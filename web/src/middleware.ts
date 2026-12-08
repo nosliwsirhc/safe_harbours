@@ -3,7 +3,7 @@ import type { APIContext, MiddlewareNext } from 'astro';
 import { publicCacheKey } from './lib/cache-key';
 import { lookupRedirect } from './lib/redirects';
 import { isAuthed } from './lib/admin';
-import { adminGate } from './lib/admin-gate';
+import { adminGateFor, carriesSignIn } from './lib/admin-gate';
 
 // Edge caching for the server-rendered public pages.
 //
@@ -26,17 +26,22 @@ const EDGE_TTL = 60; // seconds a rendered page stays cached in a data centre
 
 // Match the /admin and /api route trees on segment boundaries, so an unrelated
 // public path like /apiary isn't accidentally forced private.
-const isPrivate = (pathname: string): boolean => /^\/(admin|api)(\/|$)/.test(pathname);
+const isPrivate = (pathname: string | undefined): boolean => /^\/(admin|api)(\/|$)/.test(pathname ?? '');
 
 async function handle(context: APIContext, next: MiddlewareNext): Promise<Response> {
   const { request, locals } = context;
-  const url = new URL(request.url);
+  // `context.url` holds the path as the router reads it: fully decoded. The raw
+  // request path must not be used to decide anything, or /%61dmin would be
+  // judged a public page and still be routed to /admin.
+  const url = context.url;
+
+  // The one sign-in check for the whole admin area, judged on the decoded path
+  // and on the route that matched. Each admin page and endpoint also checks for
+  // itself; this is what protects one that forgets.
+  const gate = adminGateFor(url.pathname, context.routePattern);
 
   // Editor + API routes: dynamic and/or authed — never cache, anywhere.
-  if (isPrivate(url.pathname)) {
-    // The one sign-in check for the whole admin area. Each admin page and
-    // endpoint also checks for itself; this is what protects one that forgets.
-    const gate = adminGate(url.pathname);
+  if (gate !== 'open' || isPrivate(url.pathname) || isPrivate(context.routePattern)) {
     if (gate !== 'open' && !(await isAuthed(request))) {
       const headers = { 'Cache-Control': 'private, no-store' };
       return gate === 'api'
@@ -68,11 +73,10 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   // A signed-in editor is never served a cached copy and never fills the cache:
   // the editor's preview loads the public page with `?preview=1` and shows the
   // unpublished draft, and editors should see a publish at once. The sign-in is
-  // verified (only when a sign-in cookie is present, so visitors cost nothing):
-  // a made-up cookie, or `?preview` from someone not signed in, gets the cached
-  // published page like any other visit.
-  const mayBeEditor = /(?:^|;\s*)(?:sh_admin|CF_Authorization)=/.test(request.headers.get('cookie') ?? '');
-  if (mayBeEditor && (await isAuthed(request))) {
+  // verified (only when the request carries a sign-in cookie or header, so
+  // visitors cost nothing): a made-up cookie, or `?preview` from someone not
+  // signed in, gets the cached published page like any other visit.
+  if (carriesSignIn(request.headers) && (await isAuthed(request))) {
     const res = await next();
     res.headers.set('Cache-Control', 'private, no-store');
     return res;
@@ -114,7 +118,11 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   const res = await next();
 
   try {
+    // A second lock on drafts: a response to a `?preview` request is never
+    // stored, whoever asked, so a draft cannot reach the cache even if the
+    // check above were ever to miss a way of signing in.
     const cacheable =
+      !url.searchParams.has('preview') &&
       res.status === 200 &&
       (res.headers.get('content-type') ?? '').includes('text/html') &&
       !res.headers.has('set-cookie');

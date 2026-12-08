@@ -1,9 +1,10 @@
 // Reads/writes DB-driven campaign / landing pages from D1 (binding: DB). Same
 // draft/published model as lib/articles.ts: one row per (slug, state). The public
 // catch-all route src/pages/[...slug].astro reads 'published'; the admin writes/
-// reads 'draft'; Publish copies draft → published. Every read is wrapped so a
-// page can never 500 — on any error it falls back to null/empty, like lib/jobs.ts.
-import { db } from './db';
+// reads 'draft'; Publish copies draft → published. The public pages' reads are
+// wrapped so a page can never 500 (null/empty on any error, like lib/jobs.ts);
+// the `…Strict` reads, the writes and the delete report a failure.
+import { db, requireDb } from './db';
 
 export type State = 'draft' | 'published';
 
@@ -70,8 +71,7 @@ function toPage(r: Row): Page {
 
 /** One page in one state, or null if there is none. A failed read is reported, not hidden. */
 export async function getPageStrict(slug: string, state: State): Promise<Page | null> {
-  const d = db();
-  if (!d) throw new Error('landing-pages: the database is not available');
+  const d = requireDb();
   const r = await d.prepare(`SELECT ${COLS} FROM pages WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
   return r ? toPage(r) : null;
 }
@@ -130,8 +130,7 @@ export async function getPageForView(slug: string, preview: boolean): Promise<Pa
 
 /** One entry per page for the admin list, with status flags. Throws on a failed read. */
 export async function listAdminPagesStrict(): Promise<AdminPage[]> {
-  const d = db();
-  if (!d) throw new Error('landing-pages: the database is not available');
+  const d = requireDb();
   // 'published' before 'draft' so the draft's title and settings (the latest edit) show.
   const { results } = await d
     .prepare('SELECT slug, state, title, noindex, in_nav FROM pages ORDER BY state DESC')
@@ -166,8 +165,7 @@ export async function listIndexablePublishedSlugs(): Promise<string[]> {
 }
 
 async function upsert(state: State, p: Page): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   await d
     .prepare(
       `INSERT INTO pages (slug, state, title, description, blocks, noindex, in_nav, updated_at)
@@ -197,8 +195,7 @@ export async function publishPage(slug: string): Promise<boolean> {
 
 /** Remove a page entirely (both states). Throws if it could not be removed. */
 export async function deletePage(slug: string): Promise<void> {
-  const d = db();
-  if (!d) throw new Error('landing-pages: the database is not available');
+  const d = requireDb();
   await d.prepare('DELETE FROM pages WHERE slug = ?').bind(slug).run();
   invalidatePageCache(slug);
 }
