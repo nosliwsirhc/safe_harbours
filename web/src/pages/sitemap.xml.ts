@@ -1,9 +1,9 @@
 // The site's sitemap, built live from D1 on request (SSR).
 //
 // Why this isn't the @astrojs/sitemap integration: that integration can only
-// enumerate routes that exist at BUILD time. Our three content routes —
-// CMS pages (`[...slug].astro`), resource articles (`resources/[slug].astro`)
-// and job postings (`careers/[postingId].astro`) — are all `prerender = false`
+// enumerate routes that exist at BUILD time. Our content routes —
+// CMS pages (`[...slug].astro`) and resource articles (`resources/[slug].astro`)
+// — are `prerender = false`
 // and served on demand from D1, so a build-time crawl sees none of them. Worse,
 // editors publish without a rebuild, so any build-time snapshot goes stale the
 // moment content changes. A live endpoint is the only way to keep the sitemap
@@ -16,7 +16,6 @@ import type { APIRoute } from 'astro';
 import { site } from '../data/site';
 import { listIndexablePublishedSlugs } from '../lib/landing-pages';
 import { listArticles } from '../lib/articles';
-import { listJobs } from '../lib/jobs';
 import { isReservedSlug } from '../lib/reserved-slugs';
 
 export const prerender = false;
@@ -57,7 +56,7 @@ interface Entry {
 export const GET: APIRoute = async () => {
   const staticPaths = STATIC_PAGE_FILES.map(fileToPath).filter((p): p is string => p !== null);
 
-  const [campaignSlugs, articles, jobs] = await Promise.all([listIndexablePublishedSlugs(), listArticles(), listJobs()]);
+  const [campaignSlugs, articles] = await Promise.all([listIndexablePublishedSlugs(), listArticles()]);
 
   const entries: Entry[] = [
     ...staticPaths.map((path) => ({ loc: path === '/' ? origin : `${origin}${path}` })),
@@ -66,7 +65,6 @@ export const GET: APIRoute = async () => {
     // it too, so the sitemap must never advertise a URL that would 404 there.
     ...campaignSlugs.filter((slug) => !isReservedSlug(slug)).map((slug) => ({ loc: `${origin}/${slug}` })),
     ...articles.map((a) => ({ loc: `${origin}/resources/${a.slug}`, lastmod: isoDate(a.date) })),
-    ...jobs.map((j) => ({ loc: `${origin}/careers/${j.postingId}`, lastmod: isoDate(j.publishedAt) })),
   ];
 
   // Dedupe on loc (defensive) and give crawlers a stable ordering.

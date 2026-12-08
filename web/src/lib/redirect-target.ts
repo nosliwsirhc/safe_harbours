@@ -72,7 +72,8 @@ export function locationFor(to: string, origin: string): string | null {
     const base = new URL(origin);
     if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
     const dest = new URL(to, base);
-    if (dest.origin !== base.origin) return null;
+    // Same scheme as well as same origin: a blob: address can carry this site's origin around another host.
+    if (dest.protocol !== base.protocol || dest.origin !== base.origin) return null;
     if (dest.pathname.startsWith('//')) return null; // a browser would read this as another host
     return dest.pathname + dest.search + dest.hash;
   } catch {

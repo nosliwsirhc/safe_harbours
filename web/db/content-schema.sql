@@ -1,7 +1,6 @@
--- Lightweight CMS storage for the editable-content spike. Lives in the SAME D1
--- the careers board uses (binding: DB). The public site READS these tables in
--- SSR; only the /admin routes WRITE them. Mirrors the jobs-sync schema style:
--- a small key/value table + one indexed content table.
+-- Storage for the editable content (binding: DB): settings, the fixed pages'
+-- sections, articles, campaign pages and redirects. The public site READS these
+-- tables on each render; only the /admin routes WRITE them.
 
 -- Site-wide key/value settings (Google tag ids, etc.). Edited in /admin.
 CREATE TABLE IF NOT EXISTS settings (

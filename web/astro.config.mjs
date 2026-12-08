@@ -26,7 +26,8 @@ export default defineConfig({
   adapter: cloudflare({ imageService: 'compile' }),
   // The sitemap is served live from D1 by src/pages/sitemap.xml.ts, NOT the
   // @astrojs/sitemap integration: that integration only sees build-time routes
-  // and would miss every SSR page/article/job (and go stale on publish).
+  // and would miss every page and article served from the database (and go
+  // stale on publish).
   // Images are served as-is from public/assets/ (with pre-made sizes beside
   // them), so no build-time image transformation is needed.
   image: { service: passthroughImageService() },

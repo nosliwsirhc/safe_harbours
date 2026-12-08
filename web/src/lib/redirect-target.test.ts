@@ -193,6 +193,9 @@ describe('the Location header for a stored target', () => {
     expect(locationFor('', origin)).toBeNull();
     expect(locationFor('   ', origin)).toBeNull();
     expect(locationFor('/x', 'null')).toBeNull();
+    // A blob: address carries this site's origin but is not a path on it.
+    expect(locationFor(`blob:${origin}\\@evil.example/x`, origin)).toBeNull();
+    expect(locationFor(`blob:${origin}/x`, origin)).toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@
 // draft/published model as lib/articles.ts: one row per (slug, state). The public
 // catch-all route src/pages/[...slug].astro reads 'published'; the admin writes/
 // reads 'draft'; Publish copies draft → published. The public pages' reads are
-// wrapped so a page can never 500 (null/empty on any error, like lib/jobs.ts);
+// wrapped so a page can never 500 (null/empty on any error);
 // the `…Strict` reads, the writes and the delete report a failure.
 import { db, requireDb } from './db';
 

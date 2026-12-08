@@ -142,7 +142,8 @@ try {
             method: 'DELETE', headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ from: b.dataset.from }),
           });
-          if ((await res.json()).ok) { window.location.reload(); return; }
+          // Removed, or already gone (another tab or editor removed it): show the current list.
+          if (res.ok || res.status === 404) { window.location.reload(); return; }
         } catch {}
         b.disabled = false; b.textContent = 'Remove failed — retry';
       });

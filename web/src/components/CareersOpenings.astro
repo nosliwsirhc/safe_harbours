@@ -1,0 +1,42 @@
+---
+// The "Current Openings" block on /careers. Openings used to be copied in from a
+// SharePoint list; that list is gone. Until job pages are written in the editing
+// console (docs/plans/wordpress-migration.md), this says how to reach us.
+// Rendered inside the careers page's #job_list section.
+import { site } from '../data/site';
+---
+<div class="jobs-board">
+  <header class="jobs-board__head">
+    <h2 class="jobs-board__heading">Current Openings</h2>
+  </header>
+
+  <div class="jobs-board__empty">
+    <p>We don't have any openings posted right now — but we're often growing our team.</p>
+    <p>
+      Send your resume to <a href={`mailto:${site.recruitmentEmail}`}>{site.recruitmentEmail}</a> and we'll keep you in mind,
+      or check back soon.
+    </p>
+  </div>
+</div>
+
+<style>
+  /* Constrained, left-aligned column centered in the openings band. */
+  .jobs-board { max-width: 880px; margin-inline: auto; text-align: left; }
+
+  .jobs-board__head { margin-bottom: 1.5rem; }
+
+  /* Font-size + left alignment are forced in a11y-overrides.css (#job_list h2 is
+     an id selector in the theme and would otherwise win). */
+  .jobs-board__heading { color: #394254; margin: 0; }
+
+  .jobs-board__empty {
+    background: #fff;
+    border-radius: 14px;
+    padding: 2rem;
+    color: #4f4f4f;
+    max-width: 640px;
+  }
+  .jobs-board__empty p { margin: 0 0 0.5rem; font-size: 1.05rem; }
+  .jobs-board__empty p:last-child { margin-bottom: 0; }
+  .jobs-board__empty a { color: #c0392b; font-weight: 700; }
+</style>
