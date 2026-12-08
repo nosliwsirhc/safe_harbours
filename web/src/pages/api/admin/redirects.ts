@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { saveRedirect, deleteRedirect, wouldCreateCycle } from '../../../lib/redirects';
-import { normalizePath, readRedirectInput } from '../../../lib/redirect-target';
+import { isRedirectableFrom, isSameOriginTarget, normalizePath } from '../../../lib/redirect-target';
 import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven redirects. POST adds/updates a redirect;
@@ -14,18 +14,23 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { from?: unknown; to?: unknown; status?: unknown };
+  let payload: { from?: string; to?: string; status?: number };
   try {
     payload = await request.json();
   } catch {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
 
-  // One place decides what may be saved and in what form (lib/redirect-target.ts).
-  const input = readRedirectInput(payload.from, payload.to);
-  if (!input.ok) return json({ ok: false, error: input.error }, 400);
-  const { from, to } = input;
+  const from = normalizePath(payload.from ?? '');
+  const to = (payload.to ?? '').trim();
   const status = payload.status === 302 ? 302 : 301;
+
+  if (!isRedirectableFrom(from)) {
+    return json({ ok: false, error: 'The “from” address must be a path on this site (e.g. /old-page) and not an app or asset path.' }, 400);
+  }
+  if (!isSameOriginTarget(to)) {
+    return json({ ok: false, error: 'The “to” address must be a path on this site (e.g. /new-page). External links aren’t allowed here.' }, 400);
+  }
 
   try {
     if (await wouldCreateCycle(from, to)) {
