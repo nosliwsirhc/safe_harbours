@@ -75,7 +75,8 @@ function attach(rt: Element) {
       // A field that started empty and is emptied again holds an empty paragraph,
       // which is not the stored "": some sections show different content when an
       // optional field has anything in it.
-      const emptiedAgain = stored === '' && html === '<p><br></p>';
+      // (The paragraph may carry a direction or alignment left by pasted text.)
+      const emptiedAgain = stored === '' && /^<p(?:\s[^>]*)?><br><\/p>$/.test(html);
       const next = html === loaded || emptiedAgain ? stored : html;
       if (value.value === next) return;
       value.value = next;

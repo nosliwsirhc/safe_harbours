@@ -52,9 +52,14 @@ const COLS = 'slug, title, description, blocks, noindex, in_nav';
 function parseBlocks(s: string): PageBlock[] {
   const p: unknown = JSON.parse(s);
   if (!Array.isArray(p)) throw new Error('landing-pages: stored blocks are not a list');
-  return p
-    .filter((b): b is { kind?: unknown; body?: unknown } => typeof b === 'object' && b !== null)
-    .map((b) => ({ kind: typeof b.kind === 'string' ? b.kind : 'text', body: typeof b.body === 'string' ? b.body : '' }));
+  return p.map((b: unknown) => {
+    // Each entry must be a section: a type and its data as text. Reading a
+    // damaged entry as an empty text section would lose it on the next save.
+    if (typeof b !== 'object' || b === null) throw new Error('landing-pages: a stored block is not a section');
+    const { kind, body } = b as { kind?: unknown; body?: unknown };
+    if (typeof kind !== 'string' || typeof body !== 'string') throw new Error('landing-pages: a stored block is not a section');
+    return { kind, body };
+  });
 }
 
 function toPage(r: Row): Page {

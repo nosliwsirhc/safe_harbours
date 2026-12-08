@@ -186,8 +186,12 @@ describe('saving a page', () => {
     ] }) }]);
     expect(cards.logos).toEqual([{ img: { jpg: '/media/a.jpg' } }, { img: {} }, { img: { jpg: '/media/b.jpg', avif: '/assets/uploads/b-123.avif 123w', w: 123, h: '125' } }]);
 
+    const [odd] = clean([{ kind: 'logos', body: JSON.stringify({ heading: 'L', logos: [{ img: { jpg: '/', webpset: '/media/a.webp 0w' } }] }) }]);
+    expect(odd.logos).toEqual([{ img: {} }]);
+
     const embed = (url: string) => clean([{ kind: 'map', body: JSON.stringify({ embed: url }) }])[0].embed;
     expect(embed('https://www.google.com/maps/embed?pb=abc')).toBe('https://www.google.com/maps/embed?pb=abc');
+    expect(embed('https://www.google.ca/maps/embed?pb=abc')).toBe('https://www.google.ca/maps/embed?pb=abc');
     expect(embed('https://evil.example/frame')).toBe('');
     expect(embed('http://www.google.com/maps/embed')).toBe('');
     expect(embed('/admin')).toBe('');
