@@ -66,9 +66,10 @@ export function sanitizeRich(html = ''): string {
 
 function safeHref(h: string): boolean {
   const v = h.trim().toLowerCase();
-  // A site path starts with one slash. Two slashes, or a backslash or whitespace
-  // that a browser reads as one ("/\\example.org"), would be another site.
-  const sitePath = /^\/(?![/\\])[^\s\\]*$/.test(v);
+  // A site path starts with one slash. Two slashes would be another site, and so
+  // would a backslash, or a tab or line break (browsers drop those, so "/<tab>/x"
+  // reads as "//x"). An ordinary space is fine: "/images/hero photo.jpg".
+  const sitePath = /^\/(?![/\\])[^\t\r\n\\]*$/.test(v);
   return v.startsWith('http://') || v.startsWith('https://') || v.startsWith('mailto:') || v.startsWith('tel:') || sitePath || v.startsWith('#');
 }
 

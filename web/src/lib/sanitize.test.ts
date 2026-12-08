@@ -61,6 +61,8 @@ describe('sanitizeUrl and toPlainText', () => {
     expect(sanitizeUrl('/\\evil.example/x')).toBe('');
     expect(sanitizeUrl('/\t/evil.example/x')).toBe('');
     expect(sanitizeUrl('/resources/is-fostering-right-for-you')).toBe('/resources/is-fostering-right-for-you');
+    expect(sanitizeUrl('/images/hero photo.jpg')).toBe('/images/hero photo.jpg');
+    expect(sanitizeUrl('/\n/evil.example/x')).toBe('');
     expect(sanitizeUrl('data:text/html,x')).toBe('');
   });
 

@@ -63,7 +63,14 @@
   // can't fix), otherwise the connection hint.
   const errmsg = document.getElementById('errmsg');
   const CONNECTION = 'Couldn’t save your changes — check your connection.';
-  function showError(msg) { if (errmsg) errmsg.textContent = msg || CONNECTION; errbar.hidden = false; }
+  // `retry`: offer "Try again" only when trying again can help (no connection, or
+  // the server failed). A save the server refused would be refused again.
+  const retryBtn = document.getElementById('retry');
+  function showError(msg, retry = true) {
+    if (errmsg) errmsg.textContent = msg || CONNECTION;
+    if (retryBtn) retryBtn.hidden = !retry;
+    errbar.hidden = false;
+  }
   function hideError() { errbar.hidden = true; }
   function markPending(p) {
     publishBtn.disabled = !p;
@@ -83,7 +90,7 @@
       });
       const d = await res.json();
       if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
-      setState('error'); showError(d.error); return false;
+      setState('error'); showError(d.error, res.status >= 500); return false;
     } catch { setState('error'); showError(); return false; }
   }
   function schedule(fn) { clearTimeout(timer); timer = setTimeout(fn, 700); }
@@ -133,7 +140,7 @@
       publishBtn.textContent = 'Publish changes';
       const d = await res.json();
       markPending(!d.ok);
-      if (d.ok) hideError(); else showError(d.error);
+      if (d.ok) hideError(); else showError(d.error, false); // "Try again" re-saves; it would not re-publish
     } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
   });
 
@@ -170,6 +177,7 @@
   // A new list item starts from each field's empty state (sent with the field),
   // except formatted text, which starts as an empty paragraph to type into.
   const subDefault = (sf) => sf.t === 'rich' ? '<p></p>' : JSON.parse(JSON.stringify(sf.empty ?? ''));
+  const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const bgUrl = (v) => { const m = /url\(['"]?([^'")]+)/.exec(v || ''); return m ? m[1] : ''; };
   // Render one field's editor UI. `attr` is the data-attribute the value input
@@ -184,7 +192,10 @@
     if (f.t === 'image') { const thumb = (v && (v.src || v.jpg)) || ''; return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-imgval" ${attr}="${f.n}" value="${esc(JSON.stringify(v || {}))}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
     if (f.t === 'bgimage') { const thumb = bgUrl(v); return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-bgval" ${attr}="${f.n}" value="${esc(v || '')}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
     if (f.t === 'repeater') {
-      const items = Array.isArray(v) ? v : [];
+      // Only real items are drawn. A stored entry that is not an object (a
+      // hand-edited row) is left out, and so drops out of the next save, which is
+      // what the server does with one.
+      const items = Array.isArray(v) ? v.filter(isRecord) : [];
       return `<label class="mini">${f.l}</label><div class="rep" data-rep="${f.n}">${items.map((it) => repeaterItemHtml(f, it)).join('')}</div><button type="button" class="btn btn--ghost rep-add" data-rep-add="${f.n}">+ Add ${f.addLabel || 'item'}</button>`;
     }
     return '';
@@ -193,11 +204,8 @@
   // data-subfield so a block's own collect() never picks them up).
   // An item carries its whole stored value (data-extra) and the sub-fields it has
   // no stored value for (data-absent), exactly as a section card does.
-  const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   function repeaterItemHtml(f, item) {
-    // A stored item that is not an object (a hand-edited row) is treated as empty;
-    // the server would drop it anyway.
-    const data = isRecord(item) ? item : undefined;
+    const data = isRecord(item) ? item : undefined; // undefined: a new, empty item
     const sub = f.item.map((sf) => fieldHtml(sf, data ? data[sf.n] : undefined, 'data-subfield')).join('');
     const absent = data ? f.item.filter((sf) => !(sf.n in data)).map((sf) => sf.n) : [];
     const carry = `data-extra="${esc(JSON.stringify(data || {}))}" data-absent="${esc(JSON.stringify(absent))}"`;

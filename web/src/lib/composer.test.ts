@@ -120,7 +120,10 @@ describe('the editor form', () => {
     ];
     const editor = openEditor(stored);
     expect(document.querySelectorAll('[data-block]').length).toBe(2);
-    expect(editor.save().length).toBe(2);
+    const posted = editor.save();
+    expect(posted.length).toBe(2);
+    // The entries that are not items drop out, as the server would drop them.
+    expect(parse(posted[0]).data.items).toEqual([{ q: 'Real?', a: '<p>yes</p>' }]);
   });
 
   it('sends a section it cannot interpret back untouched, and shows no fields for it', () => {

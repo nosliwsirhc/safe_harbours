@@ -220,7 +220,13 @@ const previewSrc = `/resources/${slug}?preview=1`;
     const setState = (s) => { saveEl.dataset.state = s; saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved'; };
     // The server's own message when it refused the save or the publish; else the connection hint.
     const errmsg = document.getElementById('errmsg');
-    const showError = (msg) => { errmsg.textContent = msg || 'Couldn’t save your changes — check your connection.'; errbar.hidden = false; };
+    // `retry`: offer "Try again" only when trying again can help.
+    const retryBtn = document.getElementById('retry');
+    const showError = (msg, retry = true) => {
+      errmsg.textContent = msg || 'Couldn’t save your changes — check your connection.';
+      retryBtn.hidden = !retry;
+      errbar.hidden = false;
+    };
     const hideError = () => { errbar.hidden = true; };
     function markPending(p) {
       publishBtn.disabled = !p;
@@ -257,7 +263,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
         const res = await fetch('/api/admin/articles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
         const d = await res.json();
         if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
-        setState('error'); showError(d.error); return false;
+        setState('error'); showError(d.error, res.status >= 500); return false;
       } catch { setState('error'); showError(); return false; }
     }
     const schedule = (fn) => { clearTimeout(timer); timer = setTimeout(fn, 800); };
@@ -318,7 +324,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
         publishBtn.textContent = 'Publish changes';
         const d = await res.json();
         markPending(!d.ok);
-        if (d.ok) { hideError(); preview.contentWindow.location.reload(); } else showError(d.error);
+        if (d.ok) { hideError(); preview.contentWindow.location.reload(); } else showError(d.error, false);
       } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
     });
   </script>
