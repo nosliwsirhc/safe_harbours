@@ -57,7 +57,12 @@
     saveEl.dataset.state = s;
     saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved';
   }
-  function showError() { errbar.hidden = false; }
+  // The bar says why: the server's own message when it refused the save or the
+  // publish (so "Try again" isn't offered as the answer to something a retry
+  // can't fix), otherwise the connection hint.
+  const errmsg = document.getElementById('errmsg');
+  const CONNECTION = 'Couldn’t save your changes — check your connection.';
+  function showError(msg) { if (errmsg) errmsg.textContent = msg || CONNECTION; errbar.hidden = false; }
   function hideError() { errbar.hidden = true; }
   function markPending(p) {
     publishBtn.disabled = !p;
@@ -75,9 +80,9 @@
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...SAVE.body, ...collectMeta(), blocks: payload }),
       });
-      const ok = (await res.json()).ok;
-      if (ok) { setState('saved'); hideError(); markPending(true); return true; }
-      setState('error'); showError(); return false;
+      const d = await res.json();
+      if (d.ok) { setState('saved'); hideError(); markPending(true); return true; }
+      setState('error'); showError(d.error); return false;
     } catch { setState('error'); showError(); return false; }
   }
   function schedule(fn) { clearTimeout(timer); timer = setTimeout(fn, 700); }
@@ -117,15 +122,17 @@
     publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
     try {
       clearTimeout(timer);            // cancel any pending autosave so it can't re-flag pending…
-      if (flushSave) await flushSave(); // …and flush the latest edit into the draft first
+      // …and flush the latest edit into the draft first. If that save is refused or
+      // fails, stop: publishing now would put the older draft live and report success.
+      if (flushSave && !(await flushSave())) { publishBtn.textContent = 'Publish changes'; markPending(true); return; }
       const res = await fetch(PUBLISH.url, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...PUBLISH.body }),
       });
       publishBtn.textContent = 'Publish changes';
-      const ok = (await res.json()).ok;
-      markPending(!ok);
-      if (ok) hideError(); else showError();
+      const d = await res.json();
+      markPending(!d.ok);
+      if (d.ok) hideError(); else showError(d.error);
     } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
   });
 
@@ -154,8 +161,9 @@
   // cleaner always agree on what a section holds.
   const SPECS = CFG.specs || {};
   const LOCKED_NOTE = 'This section has a custom layout that this form can’t show. It stays exactly as it is — ask a developer to change it.';
+  const UNREADABLE_NOTE = 'This section’s saved content can’t be read, so this form can’t show it. It stays exactly as it is until you remove it — ask a developer if it needs recovering.';
   // A kind this list doesn't know is shown locked rather than crashing the editor.
-  const specOf = (kind) => SPECS[kind] || { label: 'Unknown section', fields: [], defaults: {}, locked: true };
+  const specOf = (kind) => (Object.hasOwn(SPECS, kind) ? SPECS[kind] : { label: 'Unknown section', fields: [], defaults: {}, locked: true });
   const defaultsOf = (kind) => JSON.parse(JSON.stringify(specOf(kind).defaults || {}));
   // Default value for a freshly-added repeater sub-field.
   const subDefault = (sf) => sf.t === 'image' ? {} : sf.t === 'toggle' ? false : sf.t === 'rich' ? '<p></p>' : sf.t === 'select' ? (sf.opts[0] ? sf.opts[0][0] : '') : '';
@@ -184,12 +192,20 @@
     const sub = f.item.map((sf) => fieldHtml(sf, data ? data[sf.n] : undefined, 'data-subfield')).join('');
     return `<div class="rep-item" data-rep-item><div class="rep-head"><button type="button" class="rep-grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-rep-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-rep-move="down" aria-label="Move down">↓</button><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-rep-remove>Remove</button></div>${sub}</div>`;
   }
-  function makeCard(kind, data) {
+  // `raw`: the stored body of a section this form cannot interpret (a type it
+  // doesn't know, or content that can't be read). It is sent back untouched, and
+  // the server keeps it only because it is exactly what is stored.
+  function makeCard(kind, data, raw) {
     const li = document.createElement('li');
     li.className = 'section'; li.setAttribute('data-block', ''); li.dataset.kind = kind;
     li.dataset.extra = JSON.stringify(data);
-    const spec = specOf(kind);
-    const fields = spec.locked ? `<p class="muted">${LOCKED_NOTE}</p>` : spec.fields.map((f) => fieldHtml(f, data[f.n])).join('');
+    if (raw !== undefined) li.dataset.raw = raw;
+    const spec = raw !== undefined ? { label: specOf(kind).label, fields: [], defaults: {}, locked: true } : specOf(kind);
+    // Fields this section has no stored value for. The form still shows them
+    // (empty box, unticked switch), but an untouched one is not sent back: a
+    // section renders a missing value its own way, and "missing" must stay missing.
+    li.dataset.absent = JSON.stringify(spec.fields.filter((f) => !(f.n in data)).map((f) => f.n));
+    const fields = spec.locked ? `<p class="muted">${raw !== undefined && Object.hasOwn(SPECS, kind) ? UNREADABLE_NOTE : LOCKED_NOTE}</p>` : spec.fields.map((f) => fieldHtml(f, data[f.n])).join('');
     if (config.single) {
       li.innerHTML = fields; // single fixed block (e.g. hero): no header / drag / remove
     } else {
@@ -221,15 +237,27 @@
       return obj;
     });
   }
+  // The form's state for a field with nothing in it (what it shows for a missing value).
+  function isFormEmpty(f, val) {
+    if (f.t === 'toggle') return val === false;
+    if (f.t === 'select') return val === (f.opts && f.opts[0] ? f.opts[0][0] : '');
+    if (f.t === 'image') return !val || Object.keys(val).length === 0;
+    if (f.t === 'repeater') return Array.isArray(val) && val.length === 0;
+    return val === '';
+  }
   function collect() {
     return cards().map((li) => {
       const kind = li.dataset.kind;
+      if (li.dataset.raw !== undefined) return { kind, body: li.dataset.raw };
       let body = {};
       try { body = JSON.parse(li.dataset.extra || '{}'); } catch {}
+      let absent = [];
+      try { absent = JSON.parse(li.dataset.absent || '[]'); } catch {}
       for (const f of specOf(kind).fields) {
-        if (f.t === 'repeater') { body[f.n] = collectRepeater(li, f); continue; }
-        const val = readField(li, f, 'data-field');
-        if (val !== undefined) body[f.n] = val;
+        const val = f.t === 'repeater' ? collectRepeater(li, f) : readField(li, f, 'data-field');
+        if (val === undefined) continue;
+        if (absent.includes(f.n) && isFormEmpty(f, val)) continue; // was missing, still untouched
+        body[f.n] = val;
       }
       return { kind, body: JSON.stringify(body) };
     });
@@ -388,8 +416,12 @@
   });
 
   for (const blk of blocks) {
-    let data = {}; try { data = JSON.parse(blk.body); } catch {}
-    list.appendChild(makeCard(blk.kind, data));
+    let data; try { data = JSON.parse(blk.body); } catch {}
+    const readable = data !== null && typeof data === 'object' && !Array.isArray(data);
+    // Never open blank fields over content that couldn't be read: the next save
+    // would store the blanks in its place.
+    if (readable && Object.hasOwn(SPECS, blk.kind)) list.appendChild(makeCard(blk.kind, data));
+    else list.appendChild(makeCard(blk.kind, {}, blk.body));
   }
   if (config.single && cards().length === 0) {
     list.appendChild(makeCard(config.single, defaultsOf(config.single)));

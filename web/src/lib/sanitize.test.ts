@@ -21,6 +21,17 @@ describe('sanitizeRich', () => {
     expect(sanitizeRich(fromEditor)).toBe('<table><tbody><tr><td><b><strong>Agency</strong></b><p>Address</p></td><th>Overview</th></tr></tbody></table><p>After</p>');
   });
 
+  it('leaves an unclosed paragraph in a cell alone rather than reaching past the cell', () => {
+    const html = '<table><tbody><tr><td><p>Cell 1</td></tr></tbody></table><p>After</p>';
+    expect(sanitizeRich(html)).toBe(html);
+    const nested = sanitizeRich('<table><tbody><tr><td><p>One</p></td><td><p>Two</p><p>More</p></td></tr></tbody></table>');
+    expect(nested).toBe('<table><tbody><tr><td>One</td><td>Two<p>More</p></td></tr></tbody></table>');
+  });
+
+  it('keeps a small cell span and drops anything else', () => {
+    expect(sanitizeRich('<table><tr><td colspan="2" rowspan="12">a</td><td colspan="1000" rowspan="x">b</td></tr></table>')).toBe('<table><tr><td colspan="2" rowspan="12">a</td><td>b</td></tr></table>');
+  });
+
   it('keeps centred text and nothing else from a style', () => {
     const out = sanitizeRich('<p style="text-align: center; color: red; position: fixed;">Hi</p>');
     expect(out).toMatch(/^<p style="text-align:\s*center;?">Hi<\/p>$/);
@@ -40,11 +51,13 @@ describe('sanitizeRich', () => {
 });
 
 describe('sanitizeUrl and toPlainText', () => {
-  it('accepts site paths, web addresses and mail links only', () => {
+  it('accepts site paths, web addresses, mail and phone links only', () => {
+    expect(sanitizeUrl('tel:+19052942137')).toBe('tel:+19052942137');
     expect(sanitizeUrl('/contact-us')).toBe('/contact-us');
     expect(sanitizeUrl('https://calendly.com/x')).toBe('https://calendly.com/x');
     expect(sanitizeUrl('mailto:info@example.org')).toBe('mailto:info@example.org');
     expect(sanitizeUrl('javascript:alert(1)')).toBe('');
+    expect(sanitizeUrl('//evil.example/x')).toBe('');
     expect(sanitizeUrl('data:text/html,x')).toBe('');
   });
 

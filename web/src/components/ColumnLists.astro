@@ -2,16 +2,18 @@
 // A heading, optional text, and columns that each hold a list (the program's
 // "Client Characteristics Served", the complaints "Complaint Processes").
 // Markup and classes match what these sections were captured with, so the theme
-// CSS styles them the same. Three columns per row on medium screens and up.
+// CSS styles them the same (it centres the heading and text). Three columns per
+// row on medium screens and up.
 import type { ColumnListsData } from '../lib/content';
+import { toPlainText } from '../lib/sanitize';
 type Props = ColumnListsData;
-const { heading = '', centerHeading = false, intro = '', columns = [], outro = '' } = Astro.props;
+const { heading = '', intro = '', columns = [], outro = '' } = Astro.props;
 // An emptied rich-text field still holds an empty paragraph; don't render its gap.
-const hasText = (html: string) => html.replace(/<[^>]*>/g, '').trim() !== '';
+const hasText = (html: string) => toPlainText(html) !== '';
 ---
 <section class="editor-content program-editor">
   <div class="grid-container">
-    <h2 style={centerHeading ? 'text-align: center;' : undefined} data-cms-field="heading">{heading}</h2>
+    <h2 data-cms-field="heading">{heading}</h2>
     {hasText(intro) && <div data-cms-field="intro" set:html={intro}></div>}
     <div class="grid-x grid-margin-x">
       {columns.map((c, i) => (

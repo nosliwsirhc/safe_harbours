@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
-import { getPage, savePageDraft, deletePage, type Page } from '../../../lib/landing-pages';
+import { getPageStrict, savePageDraft, deletePage, type Page } from '../../../lib/landing-pages';
 import { isValidCampaignSlug } from '../../../lib/reserved-slugs';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
@@ -36,7 +36,7 @@ export const POST: APIRoute = async ({ request }) => {
   // metadata-only save keeps the blocks, and a blocks-only save keeps the metadata.
   let existing: Page | null;
   try {
-    existing = (await getPage(slug, 'draft')) ?? (await getPage(slug, 'published'));
+    existing = (await getPageStrict(slug, 'draft')) ?? (await getPageStrict(slug, 'published'));
   } catch (err) {
     console.error('admin/pages: read existing failed', err);
     return json({ ok: false, error: 'Could not load the page. Please try again.' }, 500);
@@ -49,7 +49,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (payload.blocks !== undefined) {
     let published: Page | null;
     try {
-      published = await getPage(slug, 'published');
+      published = await getPageStrict(slug, 'published');
     } catch (err) {
       console.error('admin/pages: read published failed', err);
       return json({ ok: false, error: 'Could not load the page. Please try again.' }, 500);

@@ -12,7 +12,7 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { getBlocksForView, hasUnpublishedChanges } from '../../../lib/content';
+import { getBlocksForEditing, hasUnpublishedChanges, type Block } from '../../../lib/content';
 import { findPage } from '../../../lib/pages';
 import { BLOCK_SPECS } from '../../../lib/blocks';
 import { jsonForScript } from '../../../lib/script-json';
@@ -24,7 +24,16 @@ const key = Astro.params.page;
 const page = key ? findPage(key) : undefined;
 if (!page) return Astro.redirect('/admin');
 
-const blocks = (await getBlocksForView(page.key, page.slot, true)).map((b) => ({ kind: b.kind, body: b.body }));
+// A failed read must not open an empty form: the first keystroke would save that
+// emptiness as the whole draft. Refuse to open the editor instead.
+let stored: Block[];
+try {
+  stored = await getBlocksForEditing(page.key, page.slot);
+} catch (err) {
+  console.error('admin/edit: load failed', err);
+  return new Response('The content for this page could not be loaded just now, so the editor was not opened. Nothing was changed. Reload to try again.', { status: 503, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+}
+const blocks = stored.map((b) => ({ kind: b.kind, body: b.body }));
 const unpublished = await hasUnpublishedChanges(page.key, page.slot);
 const previewSrc = `${page.path}?preview=1`;
 
@@ -49,7 +58,7 @@ const composerConfig = {
 ---
 <AdminLayout title={`Editing ${page.name}`} active="pages">
   <div id="errbar" class="errbar" role="alert" hidden>
-    ⚠ Couldn’t save your changes — check your connection.
+    ⚠ <span id="errmsg">Couldn’t save your changes — check your connection.</span>
     <button type="button" id="retry">Try again</button>
   </div>
   <div class="editor">

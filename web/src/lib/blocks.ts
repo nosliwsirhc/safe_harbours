@@ -16,9 +16,9 @@ import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 /**
  * What a field holds, and so how it is cleaned when an editor changes it:
  *   plain    one line of text            → text only
- *   text     several lines of text       → text only
+ *   text     a longer piece of text      → text only (a taller box; line breaks are not kept)
  *   rich     formatted text (the editor) → the allowed tags (lib/sanitize.ts)
- *   url      a link address              → http(s), mailto, or a site path
+ *   url      a link address              → http(s), mailto, tel, or a site path; with `hosts`, https on those sites only
  *   toggle   on / off                    → true or false
  *   select   one of `opts`               → one of `opts`
  *   image    an uploaded picture         → the uploader's fields, site paths only
@@ -36,6 +36,8 @@ export interface FieldSpec {
   l: string;
   /** select: [value, label] pairs. */
   opts?: [string, string][];
+  /** url: the only sites the address may point at (an embedded map or scheduler). */
+  hosts?: string[];
   /** rich: also offer a bullet-list button. */
   lists?: boolean;
   /** repeater: the word after "+ Add". */
@@ -277,7 +279,7 @@ export const BLOCK_SPECS = {
   },
   map: {
     label: 'Map',
-    fields: [{ n: 'embed', t: 'url', l: 'Google Maps embed URL' }],
+    fields: [{ n: 'embed', t: 'url', l: 'Google Maps embed URL', hosts: ['www.google.com', 'maps.google.com'] }],
     defaults: { embed: '' },
   },
   eventSection: {
@@ -286,7 +288,7 @@ export const BLOCK_SPECS = {
       { n: 'eyebrow', t: 'plain', l: 'Eyebrow' },
       { n: 'heading', t: 'plain', l: 'Heading' },
       { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'calendlyUrl', t: 'url', l: 'Calendly URL' },
+      { n: 'calendlyUrl', t: 'url', l: 'Calendly URL', hosts: ['calendly.com'] },
     ],
     defaults: { eyebrow: 'Start Here.', heading: 'Book a call', body: '<p></p>', calendlyUrl: '' },
   },
@@ -304,7 +306,6 @@ export const BLOCK_SPECS = {
     label: 'Columns of lists',
     fields: [
       { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'centerHeading', t: 'toggle', l: 'Centre the heading' },
       { n: 'intro', t: 'rich', l: 'Text above the columns (optional)' },
       {
         n: 'columns',
@@ -320,7 +321,6 @@ export const BLOCK_SPECS = {
     ],
     defaults: {
       heading: 'New heading',
-      centerHeading: false,
       intro: '',
       columns: [{ title: '', body: '<ul><li>First point</li></ul>' }],
       outro: '',
@@ -402,15 +402,51 @@ function valueKey(kind: string, path: string, value: unknown): string {
   return `${kind}\u0000${path}\u0000${JSON.stringify(value)}`;
 }
 
+/** A whole stored section exactly as stored (its type and its raw data), as a set key. */
+function wholeKey(kind: string, body: string): string {
+  return `${kind}\u0000\u0000whole\u0000${body}`;
+}
+
+/** "A stored section of this type has no value for this field", as a set key. */
+function absentKey(kind: string, path: string): string {
+  return `${kind}\u0000${path}\u0000\u0000absent`;
+}
+
+/**
+ * What the editor form holds for a field that has no stored value: an empty
+ * box, an unticked switch, the first choice, no picture, no items. A form can
+ * only send that back, so on its own it does not mean an editor chose it.
+ */
+function isFormEmpty(field: FieldSpec, value: unknown): boolean {
+  switch (field.t) {
+    case 'toggle':
+      return value === false;
+    case 'select':
+      return value === (field.opts?.[0]?.[0] ?? '');
+    case 'image':
+      return isRecord(value) && Object.keys(value).length === 0;
+    case 'repeater':
+      return Array.isArray(value) && value.length === 0;
+    default:
+      return value === '';
+  }
+}
+
 /**
  * Every field value a page already stores (pass its draft AND published
  * sections). A save uses it to tell a field nobody touched from one an editor
  * changed: an untouched value is kept exactly, so re-saving cannot damage it.
- * Sections that cannot be read contribute nothing.
+ * It also records which fields a stored section does not have, so a form that
+ * sends an empty value for one leaves it missing. A section that cannot be
+ * read, or is of an unknown type, is recorded only as a whole.
  */
 export function storedValues(blocks: KindAndBody[]): Set<string> {
   const out = new Set<string>();
   const add = (kind: string, fields: FieldSpec[], data: Record<string, unknown>, prefix: string) => {
+    // A field the section does not have at all. Sections render a missing value
+    // their own way (a banner without `shorten` is narrow), so "missing" has to
+    // survive a save just like a value does.
+    for (const f of fields) if (!Object.hasOwn(data, f.n)) out.add(absentKey(kind, prefix + f.n));
     for (const [name, value] of Object.entries(data)) {
       const field = fields.find((f) => f.n === name);
       if (field?.t === 'repeater' && Array.isArray(value)) {
@@ -421,6 +457,8 @@ export function storedValues(blocks: KindAndBody[]): Set<string> {
     }
   };
   for (const b of blocks) {
+    // The section as a whole, for the ones this code cannot interpret (see cleanBlocks).
+    out.add(wholeKey(b.kind, b.body));
     if (!isBlockKind(b.kind)) continue;
     let data: unknown;
     try {
@@ -433,23 +471,29 @@ export function storedValues(blocks: KindAndBody[]): Set<string> {
   return out;
 }
 
-// Uploaded pictures: the uploader's own fields, holding site paths (or https)
-// and srcset lists of them. Nothing that could break out of an attribute.
-const IMAGE_URL_KEYS = ['src', 'jpg', 'webp', 'avif', 'webpset', 'jpgset'];
-const IMAGE_SAFE = /^[\w\-./%+@~ ,:]*$/;
-const IMAGE_START = /^(\/(?!\/)|https:\/\/)/;
+// Uploaded pictures: the uploader's own fields, holding site paths and srcset
+// lists of them ("/media/uploads/a-800.webp 800w, …"). Every address in a list
+// is checked, so a list cannot smuggle in an outside address after a valid one.
+const IMAGE_SINGLE_KEYS = ['src', 'jpg'];
+const IMAGE_LIST_KEYS = ['webp', 'avif', 'webpset', 'jpgset'];
+const IMAGE_SINGLE = /^\/(?!\/)[\w\-./%+@~]*$/;
+const IMAGE_CANDIDATE = /^\/(?!\/)[\w\-./%+@~]*( \d{1,5}[wx])?$/;
 
 function cleanImage(v: unknown): Record<string, unknown> {
   if (!isRecord(v)) return {};
   const out: Record<string, unknown> = {};
-  for (const k of IMAGE_URL_KEYS) {
+  for (const k of IMAGE_SINGLE_KEYS) {
     const s = v[k];
-    if (typeof s === 'string' && s && IMAGE_SAFE.test(s) && IMAGE_START.test(s)) out[k] = s;
+    if (typeof s === 'string' && s !== '' && IMAGE_SINGLE.test(s)) out[k] = s;
+  }
+  for (const k of IMAGE_LIST_KEYS) {
+    const s = v[k];
+    if (typeof s === 'string' && s !== '' && s.split(',').every((c) => IMAGE_CANDIDATE.test(c.trim()))) out[k] = s;
   }
   for (const k of ['w', 'h']) {
     const n = v[k];
-    if (typeof n === 'number' && Number.isFinite(n)) out[k] = n;
-    else if (typeof n === 'string' && /^\d{1,5}$/.test(n)) out[k] = n;
+    if (typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 99999) out[k] = n;
+    else if (typeof n === 'string' && /^[1-9]\d{0,4}$/.test(n)) out[k] = n;
   }
   if (typeof v.alt === 'string') out.alt = toPlainText(v.alt);
   return out;
@@ -457,6 +501,18 @@ function cleanImage(v: unknown): Record<string, unknown> {
 
 // An uploaded background: exactly the url('/…') the editor writes after an upload.
 const BG_IMAGE = /^url\('\/(?!\/)[\w\-./%+@~]+'\)$/;
+
+/** A link address; with `hosts`, an https address on one of those sites (an embed), else nothing. */
+function cleanUrl(v: string, hosts: string[] | undefined): string {
+  const url = sanitizeUrl(v);
+  if (!hosts || !url) return url;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && hosts.includes(u.hostname) ? url : '';
+  } catch {
+    return '';
+  }
+}
 
 function cleanValue(field: FieldSpec, v: unknown): unknown {
   switch (field.t) {
@@ -466,7 +522,7 @@ function cleanValue(field: FieldSpec, v: unknown): unknown {
     case 'rich':
       return typeof v === 'string' ? sanitizeRich(v) : '';
     case 'url':
-      return typeof v === 'string' ? sanitizeUrl(v) : '';
+      return typeof v === 'string' ? cleanUrl(v, field.hosts) : '';
     case 'toggle':
       return v === true;
     case 'select': {
@@ -502,21 +558,28 @@ function cleanRecord(
       if (isDefault || stored.has(valueKey(kind, path, value))) out[name] = value;
       continue;
     }
+    // The field was missing when stored and the form sent only its empty state:
+    // nobody chose that, so it stays missing. (A stored value is matched first,
+    // below, for the single-value kinds.)
+    const untouchedMissing = isFormEmpty(field, value) && stored.has(absentKey(kind, path));
     if (field.t === 'repeater') {
+      if (untouchedMissing) continue;
       const items = Array.isArray(value) ? value.slice(0, MAX_ITEMS).filter(isRecord) : [];
       out[name] = items.map((item) => cleanRecord(kind, field.item ?? [], item, `${path}[].`, stored, undefined));
       continue;
     }
     // Unchanged since it was stored → keep exactly. Changed → clean by its kind.
-    out[name] = stored.has(valueKey(kind, path, value)) ? value : cleanValue(field, value);
+    if (stored.has(valueKey(kind, path, value))) out[name] = value;
+    else if (!untouchedMissing) out[name] = cleanValue(field, value);
   }
   return out;
 }
 
 /**
  * Clean the sections an editor sends before they are stored as the draft.
- * Refuses the whole save (nothing is stored) if any section is of an unknown
- * type or cannot be read; never stores what it could not check.
+ * A section of an unknown type, or one that cannot be read, is kept only if it
+ * is exactly what the page already stores; otherwise the whole save is refused
+ * (nothing is stored). Never stores something new that it could not check.
  */
 export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksResult {
   if (!Array.isArray(input)) return { ok: false, error: UNREADABLE_SAVE };
@@ -526,14 +589,21 @@ export function cleanBlocks(input: unknown, stored: Set<string>): CleanBlocksRes
       return { ok: false, error: UNREADABLE_SAVE };
     }
     const kind = entry.kind;
-    if (!isBlockKind(kind)) return { ok: false, error: UNREADABLE_SAVE };
     let data: unknown;
     try {
-      data = JSON.parse(entry.body);
+      data = isBlockKind(kind) ? JSON.parse(entry.body) : undefined;
     } catch {
-      return { ok: false, error: UNREADABLE_SAVE };
+      data = undefined;
     }
-    if (!isRecord(data)) return { ok: false, error: UNREADABLE_SAVE };
+    if (!isBlockKind(kind) || !isRecord(data)) {
+      // A section this code cannot interpret: a type it does not know, or data
+      // it cannot read (the old cleaner left some like that). The same rule as
+      // for a field: exactly what is stored is kept, untouched, so the rest of
+      // the page can still be edited. Anything else refuses the save.
+      if (!stored.has(wholeKey(kind, entry.body))) return { ok: false, error: UNREADABLE_SAVE };
+      blocks.push({ kind, body: entry.body });
+      continue;
+    }
     const spec = SPECS[kind];
     blocks.push({ kind, body: JSON.stringify(cleanRecord(kind, spec.fields, data, '', stored, spec.defaults)) });
   }

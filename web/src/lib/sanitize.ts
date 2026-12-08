@@ -39,7 +39,10 @@ const filter = new FilterXSS({
   // The one style kept is a non-default text alignment. Returning '' drops the
   // attribute, so a tag whose style held nothing we keep ends up with no style at all.
   onTagAttr: (_tag, name, value, isWhiteAttr) => {
-    if (name !== 'style' || !isWhiteAttr) return undefined;
+    if (!isWhiteAttr) return undefined;
+    // A cell may span a few rows or columns; anything else is dropped.
+    if (name === 'colspan' || name === 'rowspan') return /^[1-9]\d?$/.test(value) ? `${name}="${value}"` : '';
+    if (name !== 'style') return undefined;
     const align = /(?:^|;)\s*text-align\s*:\s*(center|right|justify)\s*(?:;|$)/i.exec(value);
     return align ? `style="text-align:${align[1].toLowerCase()};"` : '';
   },
@@ -52,7 +55,9 @@ const filter = new FilterXSS({
 // than the same table before the edit. The tables this site holds were written
 // with a cell's first line directly in the cell, so store it that way. Runs on
 // the sanitiser's own output, where a tag can no longer contain a stray ">".
-const CELL_FIRST_PARAGRAPH = /(<t[dh]\b[^>]*>)<p>([\s\S]*?)<\/p>/g;
+// The paragraph must be complete inside its cell: the match may not run past
+// another paragraph, cell, row or table tag, so an unclosed <p> is left alone.
+const CELL_FIRST_PARAGRAPH = /(<t[dh]\b[^>]*>)<p>((?:(?!<\/?(?:table|thead|tbody|tr|t[dh]|p)\b)[\s\S])*?)<\/p>/g;
 
 /** Sanitize rich HTML to the allowlist (safe to render via set:html). */
 export function sanitizeRich(html = ''): string {
@@ -61,7 +66,9 @@ export function sanitizeRich(html = ''): string {
 
 function safeHref(h: string): boolean {
   const v = h.trim().toLowerCase();
-  return v.startsWith('http://') || v.startsWith('https://') || v.startsWith('mailto:') || v.startsWith('/') || v.startsWith('#');
+  // A site path starts with one slash; two would be another site ("//example.org").
+  const sitePath = v.startsWith('/') && !v.startsWith('//');
+  return v.startsWith('http://') || v.startsWith('https://') || v.startsWith('mailto:') || v.startsWith('tel:') || sitePath || v.startsWith('#');
 }
 
 /** Return the URL only if it uses a safe scheme, else '' (for href/link fields). */

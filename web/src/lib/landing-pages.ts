@@ -71,15 +71,22 @@ function toPage(r: Row): Page {
   };
 }
 
-export async function getPage(slug: string, state: State = 'published'): Promise<Page | null> {
+/** One page in one state, or null if there is none. A failed read is reported, not hidden. */
+export async function getPageStrict(slug: string, state: State): Promise<Page | null> {
   const d = db();
-  if (!d) return null;
-  try {
-    const r = await d.prepare(`SELECT ${COLS} FROM pages WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
-    return r ? toPage(r) : null;
-  } catch {
-    return null;
-  }
+  if (!d) throw new Error('landing-pages: the database is not available');
+  const r = await d.prepare(`SELECT ${COLS} FROM pages WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
+  return r ? toPage(r) : null;
+}
+
+/** The same read for the public site, which must never 500: null on any error. */
+export async function getPage(slug: string, state: State = 'published'): Promise<Page | null> {
+  return getPageStrict(slug, state).catch(() => null);
+}
+
+/** The page the editor opens with: the draft if there is one, else published. Throws on a failed read. */
+export async function getPageForEditing(slug: string): Promise<Page | null> {
+  return (await getPageStrict(slug, 'draft')) ?? (await getPageStrict(slug, 'published'));
 }
 
 // --- Isolate-global published-lookup cache -------------------------------------

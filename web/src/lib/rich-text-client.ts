@@ -22,14 +22,18 @@ function attach(rt: Element) {
   const value = el.querySelector<HTMLInputElement>('.rt-value');
   const toolbar = el.querySelector<HTMLElement>('.rt-toolbar');
   if (!surface || !value) return;
+  const tables = el.dataset.rtTables !== undefined;
 
   const editor = createEditor({
     namespace: 'sh-rich',
-    // Table nodes are registered so content that already holds a table (three
-    // resource articles do) survives being opened and edited: without them the
-    // editor flattens the table to plain paragraphs. There is no toolbar button
-    // to insert one; cells are edited in place.
-    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, TableNode, TableRowNode, TableCellNode],
+    // Without a class for it, a selection dragged across table cells is invisible.
+    theme: { tableCellSelected: 'rt-cell-selected' },
+    // Table nodes are registered only where the widget asks for them
+    // (data-rt-tables: the article body), so an article that already holds a
+    // table survives being opened and edited; without them the editor flattens
+    // it to plain paragraphs. There is no toolbar button to insert one. Other
+    // fields stay table-free, so a paste from a spreadsheet becomes paragraphs.
+    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, ...(tables ? [TableNode, TableRowNode, TableCellNode] : [])],
     onError: (e) => { console.error('[rich-text]', e); },
   });
   editor.setRootElement(surface);
@@ -39,7 +43,8 @@ function attach(rt: Element) {
   surface.setAttribute('role', 'textbox');
   surface.setAttribute('aria-multiline', 'true');
   surface.setAttribute('aria-label', el.dataset.rtLabel ?? 'Formatted text');
-  mergeRegister(registerRichText(editor), registerList(editor), registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
+  mergeRegister(registerRichText(editor), registerList(editor));
+  if (tables) mergeRegister(registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
 
   // Reflect the current selection's bold/italic state on the toolbar toggles.
   const boldBtn = toolbar?.querySelector<HTMLElement>('[data-rt="bold"]');
@@ -56,11 +61,20 @@ function attach(rt: Element) {
   }
 
   // Mirror edits to the hidden input + fire `input` so the page autosaves/previews.
+  // Only a change to the content counts. Clicking into a field or moving the
+  // cursor also commits an editor update, and the editor's own serialisation of
+  // untouched text is rarely byte-identical to what is stored; treating that as
+  // an edit would re-save (and so re-clean) text nobody changed. And if an edit
+  // is undone back to the loaded content, the stored text itself is put back.
   const startTracking = () => {
-    editor.registerUpdateListener(() => {
+    const stored = value.value;
+    const loaded = editor.read(() => $generateHtmlFromNodes(editor, null));
+    editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
+      if (dirtyElements.size === 0 && dirtyLeaves.size === 0) return;
       const html = editor.read(() => $generateHtmlFromNodes(editor, null));
-      if (value.value === html) return;
-      value.value = html;
+      const next = html === loaded ? stored : html;
+      if (value.value === next) return;
+      value.value = next;
       value.dispatchEvent(new Event('input', { bubbles: true }));
     });
   };

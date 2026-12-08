@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
-import { saveArticleDraft, deleteArticle, getArticle, uniqueSlug, slugify, type Article } from '../../../lib/articles';
+import { saveArticleDraft, deleteArticle, getArticle, getArticleStrict, uniqueSlug, slugify, type Article } from '../../../lib/articles';
 import { sanitizeRich, toPlainText, sanitizeUrl } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
 
@@ -83,7 +83,9 @@ export const POST: APIRoute = async ({ request }) => {
     const slug = str(payload.slug);
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
     try {
-      const [draft, published] = await Promise.all([getArticle(slug, 'draft'), getArticle(slug, 'published')]);
+      // Strict reads: if the stored text cannot be read the save is refused, rather
+      // than cleaning an untouched article as if it were new.
+      const [draft, published] = await Promise.all([getArticleStrict(slug, 'draft'), getArticleStrict(slug, 'published')]);
       const storedBodies = [draft?.body, published?.body].filter((b): b is string => typeof b === 'string');
       await saveArticleDraft(cleanArticle(slug, payload, storedBodies));
     } catch (err) {

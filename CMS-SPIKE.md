@@ -96,9 +96,24 @@ Saving follows three rules (`cleanBlocks`):
    is a layout setting: it is kept only while it matches what is stored, or what
    a new section starts with. It can never be introduced by a save.
 
-A section of an unknown type, or one whose data cannot be read, refuses the whole
-save. Publish refuses to run if the draft cannot be read and does nothing when
-there is no draft, so it cannot replace a live page with nothing.
+4. A field the section never had stays missing when the form only sends its
+   empty state (an unticked switch, an empty box). Sections render a missing
+   value their own way, so "missing" is content too.
+5. A section this code cannot interpret (an unknown type, or data it cannot
+   read) is kept only if it is exactly what is stored; the editor shows it
+   locked. Anything else of that sort refuses the whole save.
+
+Reads that feed a save, a publish or the editor itself report failure instead of
+returning "nothing" (`getBlocksStrict`, `getPageStrict`, `getArticleStrict`); the
+lenient versions the public pages use are thin wrappers around them. A failed
+read therefore refuses the save, stops the publish, or keeps the editor from
+opening, and can never be mistaken for an empty page. Publish answers "There is
+no draft to publish" rather than success when there is none, and the editor does
+not publish if the save before it failed.
+
+Articles follow the same idea: text identical to what is stored is kept exactly,
+and the editor only reports a change when the content changed (clicking into a
+field is not an edit).
 
 `richSection` ("Custom section") remains only so an older database row still
 renders. It is locked in the editor and no longer seeded: the four that existed

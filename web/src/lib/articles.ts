@@ -96,15 +96,17 @@ export async function listArticles(state: State = 'published'): Promise<Article[
   }
 }
 
-export async function getArticle(slug: string, state: State = 'published'): Promise<Article | null> {
+/** One article in one state, or null if there is none. A failed read is reported, not hidden. */
+export async function getArticleStrict(slug: string, state: State): Promise<Article | null> {
   const d = db();
-  if (!d) return null;
-  try {
-    const r = await d.prepare(`SELECT ${COLS} FROM articles WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
-    return r ? toArticle(r) : null;
-  } catch {
-    return null;
-  }
+  if (!d) throw new Error('articles: the database is not available');
+  const r = await d.prepare(`SELECT ${COLS} FROM articles WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
+  return r ? toArticle(r) : null;
+}
+
+/** The same read for the public site, which must never 500: null on any error. */
+export async function getArticle(slug: string, state: State = 'published'): Promise<Article | null> {
+  return getArticleStrict(slug, state).catch(() => null);
 }
 
 /** Draft if previewing and one exists, else published. */

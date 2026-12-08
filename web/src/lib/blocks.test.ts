@@ -9,19 +9,47 @@ const specs: Record<string, BlockSpec> = BLOCK_SPECS;
 
 /** Every page's sections as the seed files store them: { page: [{ kind, body }] }. */
 function seededPages(): Record<string, KindAndBody[]> {
-  const row = /^INSERT INTO content_blocks \(page,slot,kind,body,position,state,updated_at\) VALUES \('([^']+)','[^']+','([^']+)','(.*)',\d+,'[a-z]+','[^']*'\);$/;
+  // [\s\S], not ".": some stored text holds a U+2028 line separator, which "." does not match.
+  const row = /^INSERT INTO content_blocks \(page,slot,kind,body,position,state,updated_at\) VALUES \('([^']+)','[^']+','([^']+)','([\s\S]*)',\d+,'[a-z]+','[^']*'\);$/;
   const pages: Record<string, KindAndBody[]> = {};
   for (const file of readdirSync(web('db')).filter((f) => /^seed-.*\.sql$/.test(f))) {
     for (const line of read(`db/${file}`).split('\n')) {
       const m = row.exec(line);
       if (m) (pages[m[1]] ??= []).push({ kind: m[2], body: m[3].replaceAll("''", "'") });
+      // A seeded section this reader cannot parse would silently drop out of every test below.
+      else if (line.startsWith('INSERT INTO content_blocks')) throw new Error(`${file}: could not read a seed row: ${line.slice(0, 120)}`);
     }
   }
   return pages;
 }
 
-/** What the editor sends back for a section nobody touched: the same values, re-serialised. */
-const asEditorSends = (b: KindAndBody): KindAndBody => ({ kind: b.kind, body: JSON.stringify(JSON.parse(b.body)) });
+/** The form's state for a field with no stored value: empty box, unticked switch, first choice, no picture, no items. */
+function formEmpty(f: FieldSpec): unknown {
+  if (f.t === 'toggle') return false;
+  if (f.t === 'select') return f.opts?.[0]?.[0] ?? '';
+  if (f.t === 'image') return {};
+  if (f.t === 'repeater') return [];
+  return '';
+}
+
+/**
+ * What an editor form sends back for a section nobody touched. A form can only
+ * send what it shows, so every field of the type is present: stored values as
+ * they are, and a field the section never had as the form's empty state. This is
+ * the worst case; composer.js now leaves untouched missing fields out, but the
+ * server must not depend on that.
+ */
+function asEditorSends(b: KindAndBody): KindAndBody {
+  const fill = (fields: FieldSpec[], data: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = { ...data };
+    for (const f of fields) {
+      if (!Object.hasOwn(out, f.n)) out[f.n] = formEmpty(f);
+      else if (f.t === 'repeater' && Array.isArray(out[f.n])) out[f.n] = (out[f.n] as Record<string, unknown>[]).map((item) => fill(f.item ?? [], item));
+    }
+    return out;
+  };
+  return { kind: b.kind, body: JSON.stringify(fill(specs[b.kind].fields, JSON.parse(b.body) as Record<string, unknown>)) };
+}
 
 function clean(blocks: KindAndBody[], stored: KindAndBody[] = []) {
   const result = cleanBlocks(blocks, storedValues(stored));
@@ -82,6 +110,23 @@ describe('saving a page', () => {
     expect(saved).toEqual(stored.map((b) => JSON.parse(b.body) as unknown));
   });
 
+  // Found in review: Our Story's banner stored no "narrow band" value, the form
+  // showed that as an unticked switch, and a save turned the missing value
+  // (rendered narrow) into an explicit "wide".
+  it('leaves a field missing when the form only sent its empty state', () => {
+    const stored: KindAndBody[] = [{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) }];
+    const [untouched] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: false }) }], stored);
+    expect(untouched).toEqual({ heading: 'Our Purpose', body: '<p>x</p>' });
+    const [chosen] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: true }) }], stored);
+    expect(chosen.shorten).toBe(true);
+  });
+
+  it('keeps an explicitly stored empty value', () => {
+    const stored: KindAndBody[] = [{ kind: 'banner', body: JSON.stringify({ heading: '', body: '<p>x</p>', shorten: false }) }];
+    const [saved] = clean(stored.map(asEditorSends), stored);
+    expect(saved).toEqual({ heading: '', body: '<p>x</p>', shorten: false });
+  });
+
   it('keeps the privacy policy links through a save', () => {
     const stored = pages['privacy-policy'];
     const [saved] = clean(stored.map(asEditorSends), stored);
@@ -131,7 +176,7 @@ describe('saving a page', () => {
     const fresh = BLOCK_KINDS.filter((k) => !specs[k].locked).map((kind) => ({ kind, body: JSON.stringify(specs[kind].defaults) }));
     const saved = clean(fresh);
     saved.forEach((body, i) => {
-      expect(Object.keys(body).sort(), fresh[i].kind).toEqual(Object.keys(specs[fresh[i].kind].defaults).sort());
+      expect(body, fresh[i].kind).toEqual(specs[fresh[i].kind].defaults);
     });
   });
 
@@ -170,6 +215,39 @@ describe('saving a page', () => {
 
     const [banner] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'H', body: '', shorten: 'yes' }) }]);
     expect(banner.shorten).toBe(false);
+  });
+
+  it('checks every address in a picture, and takes embeds only from their own sites', () => {
+    const [cards] = clean([{ kind: 'logos', body: JSON.stringify({ heading: 'L', logos: [
+      { img: { jpg: '/media/a.jpg', webpset: '/media/a-400.webp 400w, https://evil.example/t.webp 2000w' } },
+      { img: { jpg: 'https://evil.example/a.jpg', webpset: '/media/a-400.webp 400w, //evil.example/x.webp 800w', w: -1, h: 1e308 } },
+      { img: { jpg: '/media/b.jpg', avif: '/assets/uploads/b-123.avif 123w', w: 123, h: '125' } },
+    ] }) }]);
+    expect(cards.logos).toEqual([{ img: { jpg: '/media/a.jpg' } }, { img: {} }, { img: { jpg: '/media/b.jpg', avif: '/assets/uploads/b-123.avif 123w', w: 123, h: '125' } }]);
+
+    const embed = (url: string) => clean([{ kind: 'map', body: JSON.stringify({ embed: url }) }])[0].embed;
+    expect(embed('https://www.google.com/maps/embed?pb=abc')).toBe('https://www.google.com/maps/embed?pb=abc');
+    expect(embed('https://evil.example/frame')).toBe('');
+    expect(embed('http://www.google.com/maps/embed')).toBe('');
+    expect(embed('/admin')).toBe('');
+    const calendly = (url: string) => clean([{ kind: 'eventSection', body: JSON.stringify({ eyebrow: '', heading: 'H', body: '', calendlyUrl: url }) }])[0].calendlyUrl;
+    expect(calendly('https://calendly.com/safe-harbours/intro')).toBe('https://calendly.com/safe-harbours/intro');
+    expect(calendly('https://calendly.com.evil.example/x')).toBe('');
+  });
+
+  // The old cleaner left some sections unreadable, and a database could hold a
+  // type this code no longer knows. Neither may block editing the rest of the
+  // page, and neither may be overwritten with blanks.
+  it('keeps a stored section it cannot interpret exactly as stored, and refuses a new one', () => {
+    const stored: KindAndBody[] = [
+      { kind: 'textBlock', body: '{"heading": "Privacy", "body": "<p><a href=\\&quot;broken' },
+      { kind: 'retiredKind', body: '{"x": 1}' },
+      { kind: 'hero', body: '[]' },
+    ];
+    const kept = cleanBlocks(stored, storedValues(stored));
+    expect(kept).toEqual({ ok: true, blocks: stored });
+    expect(cleanBlocks([{ kind: 'retiredKind', body: '{"x": 2}' }], storedValues(stored)).ok).toBe(false);
+    expect(cleanBlocks([{ kind: 'textBlock', body: '{broken' }], storedValues(stored)).ok).toBe(false);
   });
 
   it('refuses a save it cannot read, instead of storing it', () => {

@@ -31,6 +31,7 @@ Server looks the section type up in the ONE list  (web/src/lib/blocks.ts)
   unchanged  -> keep it exactly        (identical to what the page already stores)
   changed    -> clean it by its kind   (text, formatted text, link, picture, choice)
   unreadable -> refuse the whole save  (the editor shows an error; nothing is stored)
+  missing    -> stays missing          (when the form only sent its empty state)
         |
         v
 Draft is stored                        (same table as before; no database change)
@@ -47,6 +48,28 @@ editor script cannot draw.
 "Keep what is already stored, clean only what changed" is how WordPress treats
 content its editor does not recognise: it keeps the original untouched
 ([the "Unsupported" block](https://developer.wordpress.org/block-editor/reference-guides/core-blocks/core-blocks-text/core-block-missing/)).
+
+## What review added (2026-12-08)
+
+Two outside reviews (Claude Opus 5.5, Gemini 4 Neon) found no way to store
+script, and these gaps, all fixed before merge:
+
+- The form fills in a field a section never had, so a save turned "missing"
+  into an explicit empty value. Our Story's banner would have gone from narrow
+  to wide. Missing now stays missing (server and editor script), and the tests
+  send what a real form sends.
+- Campaign pages and articles still saved after a failed read. They now use
+  reads that report failure, as fixed pages did.
+- Clicking into a text box counted as an edit. Only a content change does now.
+- The editor could open blank fields over content it could not read, and the
+  next save stored the blanks. Such a section is now shown locked and kept
+  exactly as stored.
+- Publish reported success with nothing to publish, and ran after a failed save.
+- The seed-replay test skipped two sections whose text holds an unusual line
+  separator. It now reads every row and fails on one it cannot read.
+- Smaller: the table-cell clean-up stays inside its cell; cell spans, picture
+  addresses, and map and scheduler addresses are checked more tightly; phone
+  links are accepted; tables are switched on only for the article editor.
 
 ## Decisions (owner, 2026-12-08, from question prompts)
 
@@ -78,6 +101,12 @@ rewritten as the new section types; that moves rows, not structure.
 
 ## Left for later
 
+- Formatted text is checked tag by tag, not as a tree. A hand-built request with
+  an editor's session could store an unclosed table that swallows the sections
+  after it on that page. The editor itself cannot produce one.
+- Two editors on the same page: the last save wins, as before.
+- A link typed without its scheme ("example.org") is saved as empty while the
+  box still shows what was typed. The form should say so.
 - A few styled links and headings on four pages keep their styling only until an
   editor edits that same field: the text box does not carry a link's button
   style. A proper "button" field would fix it.
