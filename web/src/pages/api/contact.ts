@@ -10,6 +10,10 @@ import { json } from '../../lib/json-response';
 // On-demand: runs as a Cloudflare Worker route, not prerendered.
 export const prerender = false;
 
+// The longest message accepted. The forms' message boxes stop a little short of
+// it, because forms.js puts the chosen city in front of the message.
+const MAX_MESSAGE = 5000;
+
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   const env = workerEnv as unknown as Record<string, string | undefined>;
 
@@ -29,7 +33,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const email = textField(data.email, 254);
   const phone = textField(data.phone, 40);
   const role = oneLine(data.role, 80) || 'Website contact';
-  const message = textField(data.msg, 5000) || textField(data.message, 5000);
+  // The message is the one field where cutting would lose what the person wrote,
+  // so an over-long one is refused with a reason instead (below).
+  const rawMessage = typeof data.msg === 'string' && data.msg.trim() ? data.msg : data.message;
+  const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
 
   // Honeypot (a field people never see): bots fill it; humans don't.
   if (textField(data.hp, 200)) return json({ ok: true });
@@ -51,6 +58,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   }
 
   // 2) Server-side validation — mirror the form's required (*) fields: email + phone.
+  if (message.length > MAX_MESSAGE) {
+    return json({ ok: false, error: `Your message is too long (${MAX_MESSAGE.toLocaleString('en-CA')} characters at most). Please shorten it and send again.` }, 422);
+  }
   const missing: string[] = [];
   if (!isValidEmail(email)) missing.push('a valid email address');
   if (!isValidPhone(phone)) missing.push('a 10-digit phone number');

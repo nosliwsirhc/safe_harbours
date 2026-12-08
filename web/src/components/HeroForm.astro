@@ -35,7 +35,7 @@ const { heading = '', intro = '', bg = '' } = Astro.props;
               <div class="sh-field"><label for="fp-phone">Phone <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-phone" name="phone" type="tel" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
             </div>
             <div class="sh-field"><label for="fp-city">Closest Major City or Region <span class="sh-req" aria-hidden="true">*</span></label><input id="fp-city" name="city" type="text" required aria-required="true" /><span class="sh-err" role="alert"></span></div>
-            <div class="sh-field"><label for="fp-msg">Message</label><textarea id="fp-msg" name="msg"></textarea></div>
+            <div class="sh-field"><label for="fp-msg">Message</label><textarea id="fp-msg" name="msg" maxlength="4800"></textarea></div>
             <div class="cf-turnstile" data-size="flexible"></div>
             <p class="sh-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="hp" tabindex="-1" autocomplete="off" /></label></p>
             <button type="submit" class="button">Submit</button>

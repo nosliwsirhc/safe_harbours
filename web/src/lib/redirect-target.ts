@@ -77,3 +77,30 @@ export function isRedirectableFrom(from: string): boolean {
 export function targetPath(to: string): string {
   return normalizePath(to.split(/[?#]/)[0]);
 }
+
+/**
+ * Would adding `from → to` to these redirects create a loop? Follows the chain
+ * from `to` through the existing redirects plus the proposed one; a hop back to
+ * `from`, or a loop elsewhere in the chain, means yes. Every address is compared
+ * in the form the lookup matches in (`redirectMatchKey`), so /x → /%78 and
+ * /old//page → /old/page are seen for what they are: a page redirecting to itself.
+ */
+export function createsRedirectCycle(existing: { from: string; to: string }[], from: string, to: string): boolean {
+  const key = (path: string) => redirectMatchKey(path);
+  const f = key(from);
+  const graph = new Map<string, string>();
+  for (const r of existing) graph.set(key(r.from), key(targetPath(r.to)));
+  graph.set(f, key(targetPath(to))); // apply the proposed redirect
+
+  let cur = key(targetPath(to));
+  const seen = new Set<string>([f]);
+  for (let i = 0; i <= graph.size; i++) {
+    if (cur === f) return true; // chain leads back to the source
+    if (seen.has(cur)) return true; // a loop elsewhere in the chain
+    seen.add(cur);
+    const next = graph.get(cur);
+    if (next === undefined) return false; // chain ends at a page that is not redirected
+    cur = next;
+  }
+  return true; // did not end within the number of redirects: treat as a loop
+}

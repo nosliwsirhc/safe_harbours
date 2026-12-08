@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { saveRedirect, deleteRedirect, wouldCreateCycle } from '../../../lib/redirects';
-import { isRedirectableFrom, isSameOriginTarget, normalizePath } from '../../../lib/redirect-target';
+import { isRedirectableFrom, isSameOriginTarget, normalizePath, redirectMatchKey } from '../../../lib/redirect-target';
 import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven redirects. POST adds/updates a redirect;
@@ -21,7 +21,10 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
 
-  const from = normalizePath(payload.from ?? '');
+  // The source is stored in the form requests are matched in, so two spellings of
+  // one address (/old//page and /old/page, /caf%c3%a9 and /café) are one redirect,
+  // not two rows of which only one would ever take effect.
+  const from = redirectMatchKey(payload.from ?? '');
   const to = (payload.to ?? '').trim();
   const status = payload.status === 302 ? 302 : 301;
 

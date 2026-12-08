@@ -5,7 +5,7 @@
 // The read that serves visitors is wrapped so a failure can never break request
 // handling; the admin's reads, and every write and delete, report a failure.
 import { db, requireDb } from './db';
-import { normalizePath, redirectMatchKey, targetPath } from './redirect-target';
+import { createsRedirectCycle, normalizePath, redirectMatchKey } from './redirect-target';
 
 export interface Redirect {
   from: string;
@@ -87,26 +87,7 @@ export async function deleteRedirect(from: string): Promise<void> {
   invalidateRedirectCache();
 }
 
-/**
- * Would adding `from → to` create a redirect loop? Follows the chain from `to`
- * through the EXISTING redirects (plus the proposed edge) by path; a loop, or a
- * hop back to `from`, means a cycle. Cheap: the set is tiny and bounded by size.
- */
+/** Would adding `from → to` create a redirect loop, given the redirects already stored? Throws on a failed read. */
 export async function wouldCreateCycle(from: string, to: string): Promise<boolean> {
-  const f = normalizePath(from);
-  const graph = new Map<string, string>();
-  for (const r of await listRedirectsStrict()) graph.set(normalizePath(r.from), targetPath(r.to));
-  graph.set(f, targetPath(to)); // apply the proposed edge
-
-  let cur = targetPath(to);
-  const seen = new Set<string>([f]);
-  for (let i = 0; i <= graph.size; i++) {
-    if (cur === f) return true; // chain leads back to the source
-    if (seen.has(cur)) return true; // a loop elsewhere in the chain
-    seen.add(cur);
-    const next = graph.get(cur);
-    if (next === undefined) return false; // chain ends at a non-redirected path → no cycle
-    cur = next;
-  }
-  return true; // didn't terminate within the graph size → treat as a cycle
+  return createsRedirectCycle(await listRedirectsStrict(), from, to);
 }

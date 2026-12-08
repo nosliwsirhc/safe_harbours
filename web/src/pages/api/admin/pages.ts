@@ -23,10 +23,14 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
 
-  const slug = normalizeSlug(typeof payload.slug === 'string' ? payload.slug : '');
+  const slug = typeof payload.slug === 'string' ? payload.slug.trim().toLowerCase() : '';
   // The slug becomes a live URL — reject reserved/malformed values up front (this
-  // also stops a page being authored onto an app route or asset prefix).
-  if (!isValidCampaignSlug(slug)) {
+  // also stops a page being authored onto an app route or asset prefix). It must
+  // arrive in its stored form: an address with a stray slash is refused, not
+  // quietly tidied, because tidying it would read and overwrite a different page
+  // (the one at the tidied address). The "new page" form tidies what was typed
+  // before it gets here.
+  if (slug !== normalizeSlug(slug) || !isValidCampaignSlug(slug)) {
     return json({ ok: false, error: 'That web address can’t be used. Use lowercase letters, numbers and dashes — and not a reserved name.' }, 400);
   }
 

@@ -9,6 +9,8 @@ describe('the web address of a campaign page', () => {
 
   it('accepts one part of lowercase words and dashes', () => {
     for (const s of ['spring-campaign', 'open-house-2027', '/spring-campaign']) expect(isValidCampaignSlug(s)).toBe(true);
+    // The save endpoint also asks that the address arrive already in its stored form.
+    expect(normalizeSlug('/spring-campaign')).not.toBe('/spring-campaign');
   });
 
   it('refuses an address in several parts, which the editor could never open again', () => {
