@@ -23,11 +23,11 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
 
-  const slug = typeof payload.slug === 'string' ? payload.slug.trim().toLowerCase() : '';
+  const slug = typeof payload.slug === 'string' ? payload.slug : '';
   // The slug becomes a live URL — reject reserved/malformed values up front (this
   // also stops a page being authored onto an app route or asset prefix). It must
-  // arrive in its stored form: an address with a stray slash is refused, not
-  // quietly tidied, because tidying it would read and overwrite a different page
+  // arrive in its stored form: an address with a stray slash, a space or a
+  // capital letter is refused, not quietly tidied, because tidying it would read and overwrite a different page
   // (the one at the tidied address). The "new page" form tidies what was typed
   // before it gets here.
   if (slug !== normalizeSlug(slug) || !isValidCampaignSlug(slug)) {
