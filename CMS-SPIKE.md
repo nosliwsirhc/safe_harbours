@@ -44,6 +44,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Piece | File(s) |
 |---|---|
 | D1 read/write (graceful, never 500s) | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
+| Section types: the one list (fields, starting values, save-time cleaning) | `lib/blocks.ts` (tests: `lib/blocks.test.ts`) |
 | Editable-pages registry | `lib/pages.ts` |
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
 | Catch-all for campaign pages | `pages/[...slug].astro` |
@@ -70,10 +71,38 @@ if it predates the check.
 | Form event names | `lib/form-conversions.ts` | GA4 event-name rules |
 | Redirect target / thank-you URL | `lib/redirect-target.ts` (`isSameOriginTarget`) | **same-origin only — NOT `lib/sanitize.sanitizeUrl`, which allows any host → open redirect** |
 | Campaign slug | `lib/reserved-slugs.ts` | can't shadow app routes / assets / redirects |
-| Block bodies | `lib/clean-block.ts` (+ `lib/sanitize.ts`) | per-field rich-text/plain/URL sanitising |
+| Block bodies | `lib/blocks.ts` → `cleanBlocks` (+ `lib/sanitize.ts`) | field by field, from the one list of section types: a value identical to what the page already stores is kept exactly, a changed value is cleaned by its kind (text, formatted text, link, picture, choice), and a save that cannot be read is refused |
 
 Write endpoints follow one pattern: validate input → `try/catch` the D1/R2 write →
 `console.error` + a friendly error JSON. A write never throws uncaught.
+
+### Section types live in one list
+
+`lib/blocks.ts` lists every section type: its name, the fields an editor can
+change and what each holds, and what a new section starts with. The editor
+script (`public/assets/composer.js`) receives that list from the admin pages and
+draws its forms from it; the save endpoints clean with it; `lib/pages.ts` takes
+its `BlockKind` type from it. To add a section type: add it to the list, add its
+component and its line in `components/BlockRenderer.astro`, and add it to a
+palette in `lib/pages.ts`. `npm test` fails if a type has no renderer or uses a
+field kind the editor script cannot draw.
+
+Saving follows three rules (`cleanBlocks`):
+
+1. A field whose value is identical to what the page already stores (draft or
+   published) is kept exactly. Re-saving a page cannot change content nobody touched.
+2. A field an editor changed is cleaned by its kind.
+3. A value that is not one of the type's fields (a background, a variant class)
+   is a layout setting: it is kept only while it matches what is stored, or what
+   a new section starts with. It can never be introduced by a save.
+
+A section of an unknown type, or one whose data cannot be read, refuses the whole
+save. Publish refuses to run if the draft cannot be read and does nothing when
+there is no draft, so it cannot replace a live page with nothing.
+
+`richSection` ("Custom section") remains only so an older database row still
+renders. It is locked in the editor and no longer seeded: the four that existed
+became `columnLists`, `reasonsBanner` and `introBand`.
 
 ### Edge caching & "live on publish"
 

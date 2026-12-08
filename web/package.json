@@ -13,6 +13,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "check": "astro check",
+    "test": "vitest run",
     "lint:js": "eslint .",
     "lint:js:fix": "eslint . --fix",
     "lint:css": "stylelint \"public/assets/a11y-overrides.css\" \"src/**/*.astro\"",
@@ -33,6 +34,7 @@
     "@lexical/list": "^0.54.0",
     "@lexical/rich-text": "^0.54.0",
     "@lexical/selection": "^0.54.0",
+    "@lexical/table": "^0.54.0",
     "@lexical/utils": "^0.54.0",
     "astro": "^7.4.14",
     "jose": "^6.3.0",
@@ -56,6 +58,7 @@
     "stylelint-high-performance-animation": "^2.1.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2",
     "wrangler": "4.171.0"
   }
 }

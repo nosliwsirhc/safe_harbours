@@ -105,3 +105,11 @@
 .pane--edit .rep-grip:hover { background: #d7dae1; }
 .pane--edit .rep-grip:active { cursor: grabbing; }
 .pane--edit .rep-add { width: 100%; }
+
+/* Multi-line plain text fields (e.g. a banner reason's explanation). */
+.pane--edit textarea.field { resize: vertical; min-height: 4.5rem; }
+
+/* Tables inside the rich-text editor: show the cell edges so they can be edited. */
+.rt-editor table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; }
+.rt-editor th,
+.rt-editor td { border: 1px solid var(--line); padding: 0.4rem 0.5rem; vertical-align: top; text-align: left; }

@@ -11,6 +11,7 @@ import { $setBlocksType } from '@lexical/selection';
 import { LinkNode, $toggleLink } from '@lexical/link';
 import { $generateHtmlFromNodes, $generateNodesFromDOM } from '@lexical/html';
 import { mergeRegister } from '@lexical/utils';
+import { TableNode, TableRowNode, TableCellNode, registerTablePlugin, registerTableSelectionObserver } from '@lexical/table';
 
 function attach(rt: Element) {
   const el = rt as HTMLElement;
@@ -24,7 +25,11 @@ function attach(rt: Element) {
 
   const editor = createEditor({
     namespace: 'sh-rich',
-    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode],
+    // Table nodes are registered so content that already holds a table (three
+    // resource articles do) survives being opened and edited: without them the
+    // editor flattens the table to plain paragraphs. There is no toolbar button
+    // to insert one; cells are edited in place.
+    nodes: [LinkNode, HeadingNode, QuoteNode, ListNode, ListItemNode, TableNode, TableRowNode, TableCellNode],
     onError: (e) => { console.error('[rich-text]', e); },
   });
   editor.setRootElement(surface);
@@ -34,7 +39,7 @@ function attach(rt: Element) {
   surface.setAttribute('role', 'textbox');
   surface.setAttribute('aria-multiline', 'true');
   surface.setAttribute('aria-label', el.dataset.rtLabel ?? 'Formatted text');
-  mergeRegister(registerRichText(editor), registerList(editor));
+  mergeRegister(registerRichText(editor), registerList(editor), registerTablePlugin(editor), registerTableSelectionObserver(editor, true));
 
   // Reflect the current selection's bold/italic state on the toolbar toggles.
   const boldBtn = toolbar?.querySelector<HTMLElement>('[data-rt="bold"]');

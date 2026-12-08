@@ -9,29 +9,9 @@
 //                remove / reorder; e.g. a hero). Mutually exclusive with palette.
 //   • numbered — label + number the blocks as ordered steps ("Step 1", "Step 2")
 //   • addLabel — override the palette button label for a single-kind palette
-export type BlockKind =
-  | 'hero'
-  | 'heading'
-  | 'text'
-  | 'imageText'
-  | 'cta'
-  | 'banner'
-  | 'valueCards'
-  | 'imageBlock'
-  | 'team'
-  | 'testimonials'
-  | 'logos'
-  | 'heroForm'
-  | 'steps'
-  | 'largeList'
-  | 'safety'
-  | 'textBlock'
-  | 'faqs'
-  | 'contactHero'
-  | 'map'
-  | 'eventSection'
-  | 'richSection'
-  | 'homeHero';
+import type { BlockKind } from './blocks';
+
+export type { BlockKind };
 
 /** Every general-purpose block kind the composer can add (the default palette). */
 export const ALL_KINDS: BlockKind[] = [
@@ -73,7 +53,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     name: 'Home',
     path: '/',
     blurb: 'The front page — hero, why foster, how it works, and testimonials.',
-    palette: ['homeHero', 'richSection', ...ALL_KINDS],
+    palette: ['homeHero', 'reasonsBanner', 'introBand', ...ALL_KINDS],
   },
   {
     key: 'our-story',
@@ -113,7 +93,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     name: 'Program Description',
     path: '/program-description',
     blurb: 'The therapeutic program and its service sections.',
-    palette: ['richSection', ...ALL_KINDS],
+    palette: ['columnLists', ...ALL_KINDS],
   },
   {
     key: 'complaints',
@@ -121,7 +101,7 @@ export const EDITABLE_PAGES: EditablePage[] = [
     name: 'Complaints Process',
     path: '/program-description/complaints',
     blurb: 'How families and partners can raise a concern.',
-    palette: ['richSection', ...ALL_KINDS],
+    palette: ['columnLists', ...ALL_KINDS],
   },
   {
     key: 'book-an-appointment',

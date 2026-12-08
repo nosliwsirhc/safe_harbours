@@ -1,0 +1,26 @@
+---
+// The home "why foster with us" banner: a small line and heading on the left,
+// numbered reasons on the right. Markup and classes match the captured section.
+// The rows must stay direct children of their column: the theme styles
+// `.home .banner .text-row:last-child`.
+import type { ReasonsBannerData } from '../lib/content';
+type Props = ReasonsBannerData;
+const { eyebrow = '', heading = '', reasons = [] } = Astro.props;
+---
+<section class="banner">
+  <div class="grid-container">
+    <div class="content-wrap">
+      <div class="grid-x grid-padding-x align-middle">
+        <div class="cell medium-6 large-5">
+          <p class="banner-subtitle"><strong data-cms-field="eyebrow">{eyebrow}</strong></p>
+          <h2 data-cms-field="heading">{heading}</h2>
+        </div>
+        <div class="cell medium-6">
+          {reasons.map((r, i) => (
+            <div class="text-row" data-cms-item={i}><strong data-cms-field="title">{r.title}</strong><br /><span data-cms-field="text">{r.text}</span></div>
+          ))}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

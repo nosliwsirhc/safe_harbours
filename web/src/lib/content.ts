@@ -111,6 +111,41 @@ export interface HomeHeroData {
   featureBody?: string;
 }
 
+/** A heading, optional text, and up to three columns that each hold a list. */
+export interface ColumnListItem {
+  title?: string;
+  body?: string; // rich: the list
+}
+export interface ColumnListsData {
+  heading?: string;
+  centerHeading?: boolean;
+  intro?: string;
+  columns?: ColumnListItem[];
+  outro?: string;
+}
+
+/** The home "why foster with us" banner: a heading beside numbered reasons. */
+export interface Reason {
+  title?: string;
+  text?: string;
+}
+export interface ReasonsBannerData {
+  eyebrow?: string;
+  heading?: string;
+  reasons?: Reason[];
+}
+
+/** The home "how it works" band: text and a button over a background photo. */
+export interface IntroBandData {
+  eyebrow?: string;
+  heading?: string;
+  body?: string;
+  label?: string;
+  href?: string;
+  ariaLabel?: string; // the button's spoken name, when it differs from its label
+  bg?: string; // CSS background-image value
+}
+
 /** icon-item-row: a heading + a grid of coloured icon cards. */
 export interface ValueCard {
   img?: ZigImage;
@@ -264,6 +299,21 @@ export async function getBlocks(page: string, slot: string, state: State = 'publ
 }
 
 /**
+ * The same read, but a failure is reported instead of looking like "no
+ * sections". Saving and publishing use this: acting on an empty list after a
+ * failed read is how a page gets wiped.
+ */
+export async function getBlocksStrict(page: string, slot: string, state: State): Promise<Block[]> {
+  const d = db();
+  if (!d) throw new Error('content: the database is not available');
+  const { results } = await d
+    .prepare('SELECT id, page, slot, kind, body, position FROM content_blocks WHERE page = ? AND slot = ? AND state = ? ORDER BY position ASC')
+    .bind(page, slot, state)
+    .all<Block>();
+  return results;
+}
+
+/**
  * Blocks for rendering. `preview` (admin, authed) shows the draft if one exists,
  * otherwise the published version. The public site always passes preview=false.
  */
@@ -321,9 +371,14 @@ export async function replaceBlocks(
   await d.batch(stmts);
 }
 
-/** Promote the current draft to published (copies draft rows over published). */
+/**
+ * Promote the current draft to published (copies draft rows over published).
+ * Throws if the draft cannot be read, and does nothing when there is no draft,
+ * so a failed read or a stray call can never replace the live page with nothing.
+ */
 export async function publish(page: string, slot: string): Promise<void> {
-  const draft = await getBlocks(page, slot, 'draft');
+  const draft = await getBlocksStrict(page, slot, 'draft');
+  if (!draft.length) return;
   await replaceBlocks(page, slot, draft.map((b) => ({ kind: b.kind, body: b.body })), 'published');
 }
 

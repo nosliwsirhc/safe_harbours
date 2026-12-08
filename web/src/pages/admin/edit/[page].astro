@@ -14,6 +14,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksForView, hasUnpublishedChanges } from '../../../lib/content';
 import { findPage } from '../../../lib/pages';
+import { BLOCK_SPECS } from '../../../lib/blocks';
+import { jsonForScript } from '../../../lib/script-json';
 import '../../../styles/admin-editor.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -39,6 +41,7 @@ const config = {
 // blocks, and where to autosave / publish (this page's content_blocks (page, slot)).
 const composerConfig = {
   config,
+  specs: BLOCK_SPECS,
   blocks,
   save: { url: '/api/admin/blocks', body: { page: page.key, slot: page.slot } },
   publish: { url: '/api/admin/publish', body: { page: page.key, slot: page.slot } },
@@ -128,6 +131,6 @@ const composerConfig = {
     initRichText();
     initPreviewViewport();
   </script>
-  <script type="application/json" id="cms-composer-config" is:inline set:html={JSON.stringify(composerConfig)}></script>
+  <script type="application/json" id="cms-composer-config" is:inline set:html={jsonForScript(composerConfig)}></script>
   <script src="/assets/composer.js" is:inline></script>
 </AdminLayout>

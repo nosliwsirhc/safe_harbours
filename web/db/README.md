@@ -35,6 +35,11 @@ The script applies `content-schema.sql` (creates tables) then every
 copy by the `db/gen-seed-*.py` / `.mjs` scripts — **regenerate the seed and
 re-run if the canonical copy changes.**
 
+`seed-home.sql`, `seed-program.sql` and `seed-complaints.sql` are now edited by
+hand: on 2026-12-08 their custom sections were rewritten as typed sections
+(`columnLists`, `reasonsBanner`, `introBand`), and their generators no longer
+reproduce them.
+
 It is safe to re-run:
 
 - The schema uses `CREATE TABLE IF NOT EXISTS` / `INSERT OR IGNORE`.

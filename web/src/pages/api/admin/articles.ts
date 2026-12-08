@@ -13,7 +13,14 @@ const json = (body: unknown, status = 200) =>
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-function cleanArticle(slug: string, raw: Record<string, unknown>): Article {
+/**
+ * `storedBodies`: the article text already stored (draft and published). The
+ * editor re-sends the text on every save; when it matches what is stored it is
+ * kept exactly, so changing a title or a date cannot alter the article itself.
+ * Changed text is cleaned to the allowlist.
+ */
+function cleanArticle(slug: string, raw: Record<string, unknown>, storedBodies: string[]): Article {
+  const body = str(raw.body);
   const related = Array.isArray(raw.related) ? raw.related.filter((x): x is string => typeof x === 'string') : [];
   const io = raw.indexOrder;
   const order = typeof io === 'number' ? io : io === null || io === undefined || io === '' ? null : Number(io);
@@ -29,7 +36,7 @@ function cleanArticle(slug: string, raw: Record<string, unknown>): Article {
     related,
     indexOrder: order !== null && Number.isNaN(order) ? null : order,
     featured: raw.featured === true,
-    body: sanitizeRich(str(raw.body)),
+    body: storedBodies.includes(body) ? body : sanitizeRich(body),
   };
 }
 
@@ -76,7 +83,9 @@ export const POST: APIRoute = async ({ request }) => {
     const slug = str(payload.slug);
     if (!slug) return json({ ok: false, error: 'Missing slug' }, 400);
     try {
-      await saveArticleDraft(cleanArticle(slug, payload));
+      const [draft, published] = await Promise.all([getArticle(slug, 'draft'), getArticle(slug, 'published')]);
+      const storedBodies = [draft?.body, published?.body].filter((b): b is string => typeof b === 'string');
+      await saveArticleDraft(cleanArticle(slug, payload, storedBodies));
     } catch (err) {
       console.error('admin/articles: save failed', err);
       return json({ ok: false, error: 'Could not save. Please try again.' }, 500);

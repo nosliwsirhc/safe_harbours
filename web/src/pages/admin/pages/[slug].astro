@@ -11,6 +11,8 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { getPageForView, hasUnpublishedChanges } from '../../../lib/landing-pages';
 import { ALL_KINDS } from '../../../lib/pages';
+import { BLOCK_SPECS } from '../../../lib/blocks';
+import { jsonForScript } from '../../../lib/script-json';
 import '../../../styles/admin-editor.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -26,6 +28,7 @@ const previewSrc = `/${slug}?preview=1`;
 const palette = [...ALL_KINDS, 'heroForm'];
 const composerConfig = {
   config: { palette, single: null, numbered: false, addLabel: null },
+  specs: BLOCK_SPECS,
   blocks: page.blocks,
   save: { url: '/api/admin/pages', body: { slug } },
   publish: { url: '/api/admin/pages/publish', body: { slug } },
@@ -130,7 +133,7 @@ const composerConfig = {
     initRichText();
     initPreviewViewport();
   </script>
-  <script type="application/json" id="cms-composer-config" is:inline set:html={JSON.stringify(composerConfig)}></script>
+  <script type="application/json" id="cms-composer-config" is:inline set:html={jsonForScript(composerConfig)}></script>
   <script src="/assets/composer.js" is:inline></script>
   <script is:inline define:vars={{ slug }}>
     // Delete (with confirm) → back to the campaign-pages list.

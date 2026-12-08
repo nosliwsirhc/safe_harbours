@@ -6,6 +6,7 @@
    Per-page config arrives as JSON in #cms-composer-config:
      {
        config:  { palette, single, numbered, addLabel },  // engine constraints
+       specs:   { [kind]: { label, fields, defaults, locked } },  // the section types (src/lib/blocks.ts)
        blocks:  [{ kind, body }],                          // initial draft blocks
        save:    { url, body },   // POST {…body, …pageMeta, blocks} to autosave the draft
        publish: { url, body }    // POST {…body} to promote draft → live
@@ -148,158 +149,14 @@
 
   // ---- The composer engine: a page is a list of typed component blocks ----
   const list = document.getElementById('composer');
-  const SPECS = {
-    hero: { label: 'Hero', fields: [
-      { n: 'lead', t: 'plain', l: 'Small line above the title' },
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'intro', t: 'rich', l: 'Intro text' },
-    ] },
-    heading: { label: 'Heading', fields: [{ n: 'text', t: 'plain', l: 'Heading' }] },
-    text: { label: 'Text', fields: [{ n: 'html', t: 'rich', l: 'Text' }] },
-    imageText: { label: 'Image + text', fields: [
-      { n: 'reverse', t: 'toggle', l: 'Image on right' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'img', t: 'image', l: 'Image' },
-    ] },
-    cta: { label: 'Call to action', fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'plain', l: 'Button link' },
-    ] },
-    banner: { label: 'Banner', fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'shorten', t: 'toggle', l: 'Narrow band' },
-    ] },
-    valueCards: { label: 'Value cards', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'cards', t: 'repeater', l: 'Cards', addLabel: 'card', item: [
-        { n: 'img', t: 'image', l: 'Icon' },
-        { n: 'title', t: 'plain', l: 'Title' },
-        { n: 'text', t: 'rich', l: 'Text' },
-        { n: 'style', t: 'select', l: 'Colour', opts: [['navy', 'Navy'], ['darknavy', 'Dark navy'], ['pink', 'Pink'], ['lightpink', 'Light pink']] },
-      ] },
-    ] },
-    imageBlock: { label: 'Large image + text', fields: [
-      { n: 'img', t: 'image', l: 'Image' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-    ] },
-    team: { label: 'Team', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'members', t: 'repeater', l: 'Team members', addLabel: 'member', item: [
-        { n: 'bg', t: 'bgimage', l: 'Photo' },
-        { n: 'name', t: 'plain', l: 'Name' },
-        { n: 'role', t: 'plain', l: 'Role' },
-      ] },
-      { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'plain', l: 'Button link' },
-    ] },
-    testimonials: { label: 'Testimonials', fields: [
-      { n: 'items', t: 'repeater', l: 'Quotes', addLabel: 'quote', item: [
-        { n: 'quote', t: 'plain', l: 'Quote' },
-        { n: 'author', t: 'plain', l: 'Name' },
-        { n: 'role', t: 'plain', l: 'Role' },
-      ] },
-    ] },
-    logos: { label: 'Logos', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'logos', t: 'repeater', l: 'Logos', addLabel: 'logo', item: [
-        { n: 'img', t: 'image', l: 'Logo' },
-      ] },
-    ] },
-    heroForm: { label: 'Hero with form', fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'intro', t: 'rich', l: 'Intro text' },
-    ] },
-    steps: { label: 'How it works (steps)', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'steps', t: 'repeater', l: 'Steps', addLabel: 'step', item: [
-        { n: 'reverse', t: 'toggle', l: 'Image on right' },
-        { n: 'heading', t: 'plain', l: 'Step title' },
-        { n: 'body', t: 'rich', l: 'Step description' },
-        { n: 'img', t: 'image', l: 'Image' },
-      ] },
-    ] },
-    largeList: { label: 'Large list', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'items', t: 'repeater', l: 'List items', addLabel: 'item', item: [
-        { n: 'heading', t: 'plain', l: 'Term' },
-        { n: 'text', t: 'plain', l: 'Description' },
-      ] },
-      { n: 'label', t: 'plain', l: 'Button label' },
-      { n: 'href', t: 'plain', l: 'Button link' },
-    ] },
-    safety: { label: 'Support & safety', fields: [
-      { n: 'content', t: 'rich', l: 'Intro' },
-      { n: 'cards', t: 'repeater', l: 'Support cards', addLabel: 'card', item: [
-        { n: 'text', t: 'rich', l: 'Text' },
-      ] },
-      { n: 'important', t: 'rich', l: 'Callout' },
-    ] },
-    textBlock: { label: 'Long-form text', fields: [
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Body' },
-    ] },
-    faqs: { label: 'FAQ accordion', fields: [
-      { n: 'heading', t: 'plain', l: 'Section heading' },
-      { n: 'items', t: 'repeater', l: 'Questions', addLabel: 'question', item: [
-        { n: 'q', t: 'plain', l: 'Question' },
-        { n: 'a', t: 'rich', l: 'Answer' },
-      ] },
-    ] },
-    contactHero: { label: 'Contact hero', fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'description', t: 'rich', l: 'Intro (optional)' },
-      { n: 'phone', t: 'plain', l: 'Phone' },
-      { n: 'email', t: 'plain', l: 'Email' },
-      { n: 'address', t: 'rich', l: 'Address' },
-    ] },
-    map: { label: 'Map', fields: [
-      { n: 'embed', t: 'plain', l: 'Google Maps embed URL' },
-    ] },
-    eventSection: { label: 'Booking (Calendly)', fields: [
-      { n: 'eyebrow', t: 'plain', l: 'Eyebrow' },
-      { n: 'heading', t: 'plain', l: 'Heading' },
-      { n: 'body', t: 'rich', l: 'Text' },
-      { n: 'calendlyUrl', t: 'plain', l: 'Calendly URL' },
-    ] },
-    richSection: { label: 'Custom section', fields: [
-      { n: 'body', t: 'rich', l: 'Content' },
-    ] },
-    homeHero: { label: 'Home hero', fields: [
-      { n: 'heading', t: 'plain', l: 'Title' },
-      { n: 'intro', t: 'rich', l: 'Intro' },
-      { n: 'featureHeading', t: 'plain', l: 'Feature heading' },
-      { n: 'featureBody', t: 'rich', l: 'Feature text' },
-    ] },
-  };
-  const DEFAULTS = {
-    hero: { lead: '', heading: 'New heading', intro: '<p></p>', bg: '' },
-    heading: { text: 'Section title' },
-    text: { html: '<p>Write something…</p>' },
-    imageText: { reverse: false, heading: 'New section', body: '<p></p>', img: {} },
-    cta: { heading: 'Ready to get started?', body: '<p></p>', label: 'Get started', href: '/contact-us' },
-    banner: { heading: 'New heading', body: '<p></p>', shorten: true },
-    valueCards: { heading: 'Our Values', cards: [{ img: {}, title: 'Title', text: '<p></p>', style: 'navy' }] },
-    imageBlock: { img: {}, heading: 'New heading', body: '<p></p>' },
-    team: { heading: 'Our Team', members: [{ bg: '', name: 'Name', role: 'Role' }], label: '', href: '' },
-    testimonials: { items: [{ quote: '', author: 'Name', role: 'Role' }] },
-    logos: { heading: 'Referral Partners', logos: [{ img: {} }] },
-    heroForm: { heading: 'New heading', intro: '<p></p>', bg: '' },
-    steps: { heading: 'How it Works', steps: [{ reverse: false, heading: 'Step', body: '<p></p>', img: {} }] },
-    largeList: { heading: 'Section heading', items: [{ heading: 'Term', text: 'Description' }], label: '', href: '' },
-    safety: { content: '<p></p>', cards: [{ text: '<p></p>' }], important: '<p></p>' },
-    textBlock: { heading: 'New heading', body: '<p></p>' },
-    faqs: { heading: 'Frequently Asked Questions', items: [{ q: 'Question?', a: '<p></p>' }] },
-    contactHero: { heading: 'Contact Us', description: '', phone: '', email: '', address: '<p></p>', bg: '' },
-    map: { embed: '' },
-    eventSection: { eyebrow: 'Start Here.', heading: 'Book a call', body: '<p></p>', calendlyUrl: '' },
-    richSection: { sectionClass: 'editor-content', body: '<p></p>' },
-    homeHero: { heading: 'New heading', intro: '<p></p>', featureHeading: '', featureBody: '<p></p>' },
-  };
+  // The section types — label, editable fields and starting values — come from
+  // the server's one list (src/lib/blocks.ts), so this form and the save-time
+  // cleaner always agree on what a section holds.
+  const SPECS = CFG.specs || {};
+  const LOCKED_NOTE = 'This section has a custom layout that this form can’t show. It stays exactly as it is — ask a developer to change it.';
+  // A kind this list doesn't know is shown locked rather than crashing the editor.
+  const specOf = (kind) => SPECS[kind] || { label: 'Unknown section', fields: [], defaults: {}, locked: true };
+  const defaultsOf = (kind) => JSON.parse(JSON.stringify(specOf(kind).defaults || {}));
   // Default value for a freshly-added repeater sub-field.
   const subDefault = (sf) => sf.t === 'image' ? {} : sf.t === 'toggle' ? false : sf.t === 'rich' ? '<p></p>' : sf.t === 'select' ? (sf.opts[0] ? sf.opts[0][0] : '') : '';
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -308,8 +165,9 @@
   // carries — 'data-field' for a block's own fields, 'data-subfield' for a field
   // nested inside a repeater item (so the two never collide when we collect).
   function fieldHtml(f, v, attr = 'data-field') {
-    if (f.t === 'plain') return `<label class="mini">${f.l}</label><input class="field" ${attr}="${f.n}" value="${esc(v)}">`;
-    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Add link">Link</button></div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
+    if (f.t === 'plain' || f.t === 'url') return `<label class="mini">${f.l}</label><input class="field" ${attr}="${f.n}" value="${esc(v)}">`;
+    if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" ${attr}="${f.n}">${esc(v)}</textarea>`;
+    if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Add link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}</div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     if (f.t === 'image') { const thumb = (v && (v.src || v.jpg)) || ''; return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-imgval" ${attr}="${f.n}" value="${esc(JSON.stringify(v || {}))}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
@@ -330,11 +188,12 @@
     const li = document.createElement('li');
     li.className = 'section'; li.setAttribute('data-block', ''); li.dataset.kind = kind;
     li.dataset.extra = JSON.stringify(data);
-    const fields = SPECS[kind].fields.map((f) => fieldHtml(f, data[f.n])).join('');
+    const spec = specOf(kind);
+    const fields = spec.locked ? `<p class="muted">${LOCKED_NOTE}</p>` : spec.fields.map((f) => fieldHtml(f, data[f.n])).join('');
     if (config.single) {
       li.innerHTML = fields; // single fixed block (e.g. hero): no header / drag / remove
     } else {
-      const label = config.numbered ? 'Step' : SPECS[kind].label;
+      const label = config.numbered ? 'Step' : spec.label;
       li.innerHTML = `<div class="section__head"><button type="button" class="grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-move="down" aria-label="Move down">↓</button><span class="zz-num">${label}</span><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-remove>Remove</button></div>${fields}`;
     }
     return li;
@@ -367,7 +226,7 @@
       const kind = li.dataset.kind;
       let body = {};
       try { body = JSON.parse(li.dataset.extra || '{}'); } catch {}
-      for (const f of SPECS[kind].fields) {
+      for (const f of specOf(kind).fields) {
         if (f.t === 'repeater') { body[f.n] = collectRepeater(li, f); continue; }
         const val = readField(li, f, 'data-field');
         if (val !== undefined) body[f.n] = val;
@@ -388,7 +247,7 @@
     const target = block && block.querySelector(`[data-cms-field="${name}"]`);
     const src = li.querySelector(`[data-field="${name}"]`);
     if (!target || !src) return false;
-    const f = SPECS[li.dataset.kind].fields.find((x) => x.n === name);
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
     if (f && f.t === 'rich') target.innerHTML = src.value; else target.textContent = src.value;
     return true;
   }
@@ -400,9 +259,9 @@
     const name = subEl.getAttribute('data-subfield');
     const repItem = subEl.closest('[data-rep-item]'); if (!repItem) return false;
     const repWrap = repItem.closest('[data-rep]'); if (!repWrap) return false;
-    const f = SPECS[li.dataset.kind].fields.find((x) => x.n === repWrap.getAttribute('data-rep'));
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === repWrap.getAttribute('data-rep'));
     const sf = f && f.item.find((x) => x.n === name);
-    if (!sf || (sf.t !== 'plain' && sf.t !== 'rich')) return false;
+    if (!sf || (sf.t !== 'plain' && sf.t !== 'text' && sf.t !== 'rich')) return false;
     const itemIdx = [...repWrap.querySelectorAll(':scope > [data-rep-item]')].indexOf(repItem);
     const b = cards().indexOf(li);
     const doc = preview.contentDocument;
@@ -421,8 +280,8 @@
     if (subEl) { if (liveSubText(li, subEl)) schedule(save); else schedule(saveAndReload); return; }
     const fieldEl = e.target.closest('[data-field]'); if (!fieldEl) return;
     const name = fieldEl.getAttribute('data-field');
-    const f = SPECS[li.dataset.kind].fields.find((x) => x.n === name);
-    if (f && (f.t === 'plain' || f.t === 'rich')) {
+    const f = specOf(li.dataset.kind).fields.find((x) => x.n === name);
+    if (f && (f.t === 'plain' || f.t === 'text' || f.t === 'rich')) {
       if (liveText(li, name)) schedule(save); else schedule(saveAndReload);
     } else schedule(saveAndReload); // toggle / select change the layout → reload
   });
@@ -486,7 +345,7 @@
     if (e.target.matches('[data-rep-remove]')) { const item = e.target.closest('[data-rep-item]'); confirmRemove(item, () => { item.remove(); syncMoveButtons(); saveAndReload(); }); return; }
     if (e.target.matches('[data-rep-add]')) {
       const li = e.target.closest('[data-block]');
-      const f = SPECS[li.dataset.kind].fields.find((x) => x.n === e.target.getAttribute('data-rep-add'));
+      const f = specOf(li.dataset.kind).fields.find((x) => x.n === e.target.getAttribute('data-rep-add'));
       const wrap = li.querySelector(`[data-rep="${f.n}"]`);
       const def = {}; for (const sf of f.item) def[sf.n] = subDefault(sf);
       const tmp = document.createElement('div'); tmp.innerHTML = repeaterItemHtml(f, def);
@@ -509,9 +368,9 @@
     for (const kind of config.palette) {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'btn btn--ghost';
-      b.textContent = '+ ' + (config.addLabel || SPECS[kind].label);
+      b.textContent = '+ ' + (config.addLabel || specOf(kind).label);
       b.addEventListener('click', () => {
-        const li = makeCard(kind, JSON.parse(JSON.stringify(DEFAULTS[kind])));
+        const li = makeCard(kind, defaultsOf(kind));
         list.appendChild(li); renumber(); initRepSortables(li); syncMoveButtons();
         const first = li.querySelector('[data-field], [data-subfield]'); if (first && first.focus) first.focus();
         saveAndReload();
@@ -533,7 +392,7 @@
     list.appendChild(makeCard(blk.kind, data));
   }
   if (config.single && cards().length === 0) {
-    list.appendChild(makeCard(config.single, JSON.parse(JSON.stringify(DEFAULTS[config.single]))));
+    list.appendChild(makeCard(config.single, defaultsOf(config.single)));
   }
   renumber();
   initRepSortables(list);

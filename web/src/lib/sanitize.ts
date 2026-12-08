@@ -1,9 +1,13 @@
 // Sanitizes editor-authored rich text against a fixed allowlist, using the
 // `xss` library (a parser-based, vetted sanitizer). Pure JS, so it runs in both
 // Node (dev) and the Workers runtime (prod) — DOMPurify needs a DOM and won't.
-// Inline + simple block tags only (the shapes Lexical emits); everything else is
-// unwrapped, and `xss` blocks dangerous href schemes (javascript:, etc.) itself.
+// The tags are the shapes the editor (Lexical) emits: inline formatting, simple
+// blocks, quotes and tables. Everything else is unwrapped, and `xss` blocks
+// dangerous href schemes (javascript:, etc.) itself. The only style kept is a
+// centred, right-aligned or justified text alignment.
 import { FilterXSS } from 'xss';
+
+const ALIGN = ['style'];
 
 const filter = new FilterXSS({
   whiteList: {
@@ -14,23 +18,45 @@ const filter = new FilterXSS({
     em: [],
     u: [],
     br: [],
+    hr: [],
     sup: [],
     sub: [],
-    p: [],
-    h2: [],
-    h3: [],
-    h4: [],
+    p: ALIGN,
+    h2: ALIGN,
+    h3: ALIGN,
+    h4: ALIGN,
+    blockquote: ALIGN,
     ul: [],
     ol: [],
-    li: [],
+    li: ALIGN,
+    table: [],
+    thead: [],
+    tbody: [],
+    tr: [],
+    th: ['colspan', 'rowspan', 'style'],
+    td: ['colspan', 'rowspan', 'style'],
+  },
+  // The one style kept is a non-default text alignment. Returning '' drops the
+  // attribute, so a tag whose style held nothing we keep ends up with no style at all.
+  onTagAttr: (_tag, name, value, isWhiteAttr) => {
+    if (name !== 'style' || !isWhiteAttr) return undefined;
+    const align = /(?:^|;)\s*text-align\s*:\s*(center|right|justify)\s*(?:;|$)/i.exec(value);
+    return align ? `style="text-align:${align[1].toLowerCase()};"` : '';
   },
   stripIgnoreTag: true, // drop disallowed tags, keep their text
   stripIgnoreTagBody: ['script', 'style'], // drop these tags AND their content
 });
 
+// The editor wraps the first line of every table cell in a paragraph, which
+// brings a paragraph's bottom gap with it: an edited table grew about 8% taller
+// than the same table before the edit. The tables this site holds were written
+// with a cell's first line directly in the cell, so store it that way. Runs on
+// the sanitiser's own output, where a tag can no longer contain a stray ">".
+const CELL_FIRST_PARAGRAPH = /(<t[dh]\b[^>]*>)<p>([\s\S]*?)<\/p>/g;
+
 /** Sanitize rich HTML to the allowlist (safe to render via set:html). */
 export function sanitizeRich(html = ''): string {
-  return html ? filter.process(html) : '';
+  return html ? filter.process(html).replace(CELL_FIRST_PARAGRAPH, '$1$2') : '';
 }
 
 function safeHref(h: string): boolean {
