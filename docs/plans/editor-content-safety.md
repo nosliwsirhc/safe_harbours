@@ -21,7 +21,8 @@ existed in five places and had drifted.
 
 ```
 Editor in the browser
-  sends every section; fields nobody touched go back exactly as stored
+  sends every section; fields nobody touched go back exactly as stored,
+  and a field the section never had is not sent until the editor changes it
         |
         v
 Server looks the section type up in the ONE list  (web/src/lib/blocks.ts)
@@ -31,7 +32,6 @@ Server looks the section type up in the ONE list  (web/src/lib/blocks.ts)
   unchanged  -> keep it exactly        (identical to what the page already stores)
   changed    -> clean it by its kind   (text, formatted text, link, picture, choice)
   unreadable -> refuse the whole save  (the editor shows an error; nothing is stored)
-  missing    -> stays missing          (when the form only sent its empty state)
         |
         v
 Draft is stored                        (same table as before; no database change)
@@ -72,9 +72,14 @@ script, and these gaps, all fixed before merge:
   article editor and both remaining publish functions use reads that report
   failure. The rule for "the form's empty state" existed three times (server,
   editor script, test); it is now one function, and the editor script receives
-  each field's empty state with the list. "Missing stays missing" applies only
-  while no stored section of that type has a value for the field, so a switch an
-  editor ticked and later unticked is kept.
+  each field's empty state with the list.
+- "Missing stays missing" was first enforced by the server guessing, page-wide,
+  whether an empty value was deliberate. Both second-round reviews found
+  sequences where the guess threw away a real choice (tick a switch, then untick
+  it). The guess is gone. The editor form knows exactly which fields a section
+  or list item never had and which the editor has touched, and sends
+  accordingly; the server treats whatever arrives as a choice. A test now runs
+  the real editor script (in jsdom) over every seeded page.
 - Smaller: the table-cell clean-up stays inside its cell; cell spans, picture
   addresses, and map and scheduler addresses are checked more tightly; phone
   links are accepted; tables are switched on only for the article editor.

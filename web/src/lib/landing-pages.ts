@@ -48,16 +48,13 @@ function db(): D1Database | null {
 
 const COLS = 'slug, title, description, blocks, noindex, in_nav';
 
+/** The page's sections from its stored JSON. Throws if that JSON is not a list of sections. */
 function parseBlocks(s: string): PageBlock[] {
-  try {
-    const p: unknown = JSON.parse(s);
-    if (!Array.isArray(p)) return [];
-    return p
-      .filter((b): b is { kind?: unknown; body?: unknown } => typeof b === 'object' && b !== null)
-      .map((b) => ({ kind: typeof b.kind === 'string' ? b.kind : 'text', body: typeof b.body === 'string' ? b.body : '' }));
-  } catch {
-    return [];
-  }
+  const p: unknown = JSON.parse(s);
+  if (!Array.isArray(p)) throw new Error('landing-pages: stored blocks are not a list');
+  return p
+    .filter((b): b is { kind?: unknown; body?: unknown } => typeof b === 'object' && b !== null)
+    .map((b) => ({ kind: typeof b.kind === 'string' ? b.kind : 'text', body: typeof b.body === 'string' ? b.body : '' }));
 }
 
 function toPage(r: Row): Page {

@@ -24,23 +24,11 @@ function seededPages(): Record<string, KindAndBody[]> {
 }
 
 /**
- * What an editor form sends back for a section nobody touched. A form can only
- * send what it shows, so every field of the type is present: stored values as
- * they are, and a field the section never had as the form's empty state. This is
- * the worst case; composer.js now leaves untouched missing fields out, but the
- * server must not depend on that.
+ * What the editor form sends back for a section nobody touched: the same values,
+ * re-serialised. (That the real form does send exactly this, for every seeded
+ * page, is what composer.test.ts checks by running the editor script.)
  */
-function asEditorSends(b: KindAndBody): KindAndBody {
-  const fill = (fields: FieldSpec[], data: Record<string, unknown>): Record<string, unknown> => {
-    const out: Record<string, unknown> = { ...data };
-    for (const f of fields) {
-      if (!Object.hasOwn(out, f.n)) out[f.n] = formEmptyValue(f);
-      else if (f.t === 'repeater' && Array.isArray(out[f.n])) out[f.n] = (out[f.n] as Record<string, unknown>[]).map((item) => fill(f.item ?? [], item));
-    }
-    return out;
-  };
-  return { kind: b.kind, body: JSON.stringify(fill(specs[b.kind].fields, JSON.parse(b.body) as Record<string, unknown>)) };
-}
+const asEditorSends = (b: KindAndBody): KindAndBody => ({ kind: b.kind, body: JSON.stringify(JSON.parse(b.body)) });
 
 function clean(blocks: KindAndBody[], stored: KindAndBody[] = []) {
   const result = cleanBlocks(blocks, storedValues(stored));
@@ -99,40 +87,6 @@ describe('saving a page', () => {
     const stored = pages[page];
     const saved = clean(stored.map(asEditorSends), stored);
     expect(saved).toEqual(stored.map((b) => JSON.parse(b.body) as unknown));
-  });
-
-  // Found in review: Our Story's banner stored no "narrow band" value, the form
-  // showed that as an unticked switch, and a save turned the missing value
-  // (rendered narrow) into an explicit "wide".
-  it('leaves a field missing when the form only sent its empty state', () => {
-    const stored: KindAndBody[] = [{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) }];
-    const [untouched] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: false }) }], stored);
-    expect(untouched).toEqual({ heading: 'Our Purpose', body: '<p>x</p>' });
-    const [chosen] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: true }) }], stored);
-    expect(chosen.shorten).toBe(true);
-  });
-
-  // An unticked switch is a choice once the field has had a value anywhere on
-  // the page: in the draft, or in another section of the same type.
-  it('keeps an untick when the draft already stored a value for the field', () => {
-    const published = { kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) };
-    const draft = { kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: true }) };
-    const [saved] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: false }) }], [draft, published]);
-    expect(saved.shorten).toBe(false);
-  });
-
-  it('keeps an untick when another section of the type stores the field', () => {
-    const stored: KindAndBody[] = [
-      { kind: 'banner', body: JSON.stringify({ heading: 'One', body: '<p>1</p>', shorten: true }) },
-      { kind: 'banner', body: JSON.stringify({ heading: 'Two', body: '<p>2</p>' }) },
-    ];
-    const edited = [
-      { kind: 'banner', body: JSON.stringify({ heading: 'One', body: '<p>1</p>', shorten: false }) },
-      { kind: 'banner', body: JSON.stringify({ heading: 'Two', body: '<p>2</p>' }) },
-    ];
-    const saved = clean(edited, stored);
-    expect(saved[0].shorten).toBe(false);
-    expect(saved[1]).not.toHaveProperty('shorten');
   });
 
   it('hands the editor script each field with the form\'s empty state for it', () => {

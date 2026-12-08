@@ -85,7 +85,9 @@ draws its forms from it; the save endpoints clean with it; `lib/pages.ts` takes
 its `BlockKind` type from it. To add a section type: add it to the list, add its
 component and its line in `components/BlockRenderer.astro`, and add it to a
 palette in `lib/pages.ts`. `npm test` fails if a type has no renderer or uses a
-field kind the editor script cannot draw.
+field kind the editor script cannot draw, and `lib/composer.test.ts` runs the real
+editor script over every seeded page to check that an unedited page is saved back
+exactly as stored.
 
 Saving follows three rules (`cleanBlocks`):
 
@@ -96,9 +98,12 @@ Saving follows three rules (`cleanBlocks`):
    is a layout setting: it is kept only while it matches what is stored, or what
    a new section starts with. It can never be introduced by a save.
 
-4. A field the section never had stays missing when the form only sends its
-   empty state (an unticked switch, an empty box). Sections render a missing
-   value their own way, so "missing" is content too.
+4. A field the section never had stays missing unless an editor touches it. The
+   editor form tracks this, per section and per list item (`data-absent` in
+   `composer.js`): it shows such a field as an empty box or unticked switch but
+   does not send it back until it is changed. Sections render a missing value
+   their own way (a banner without `shorten` is narrow), so "missing" is content
+   too. The server does not guess: whatever the form sends is a choice.
 5. A section this code cannot interpret (an unknown type, or data it cannot
    read) is kept only if it is exactly what is stored; the editor shows it
    locked. Anything else of that sort refuses the whole save.

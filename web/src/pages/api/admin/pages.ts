@@ -32,29 +32,27 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'That web address can’t be used. Use lowercase letters, numbers and dashes — and not a reserved name.' }, 400);
   }
 
-  // Merge onto the existing draft (or the published copy if no draft yet) so a
-  // metadata-only save keeps the blocks, and a blocks-only save keeps the metadata.
-  let existing: Page | null;
+  // Both stored copies, read once. A failed read refuses the save: merging onto
+  // "nothing" would drop the blocks, and cleaning against "nothing stored" would
+  // strip layout the editor never showed.
+  let draft: Page | null;
+  let published: Page | null;
   try {
-    existing = (await getPageStrict(slug, 'draft')) ?? (await getPageStrict(slug, 'published'));
+    [draft, published] = await Promise.all([getPageStrict(slug, 'draft'), getPageStrict(slug, 'published')]);
   } catch (err) {
     console.error('admin/pages: read existing failed', err);
     return json({ ok: false, error: 'Could not load the page. Please try again.' }, 500);
   }
+  // Merge onto the existing draft (or the published copy if no draft yet) so a
+  // metadata-only save keeps the blocks, and a blocks-only save keeps the metadata.
+  const existing = draft ?? published;
 
   // A metadata-only save sends no blocks. When blocks are sent, fields that match
   // what the page already stores (draft or published) are kept exactly and only
   // changed ones are cleaned; a section that cannot be read refuses the save.
   let blocks: Page['blocks'] | null = null;
   if (payload.blocks !== undefined) {
-    let published: Page | null;
-    try {
-      published = await getPageStrict(slug, 'published');
-    } catch (err) {
-      console.error('admin/pages: read published failed', err);
-      return json({ ok: false, error: 'Could not load the page. Please try again.' }, 500);
-    }
-    const cleaned = cleanBlocks(payload.blocks, storedValues([...(existing?.blocks ?? []), ...(published?.blocks ?? [])]));
+    const cleaned = cleanBlocks(payload.blocks, storedValues([...(draft?.blocks ?? []), ...(published?.blocks ?? [])]));
     if (!cleaned.ok) return json({ ok: false, error: cleaned.error }, 400);
     blocks = cleaned.blocks;
   }

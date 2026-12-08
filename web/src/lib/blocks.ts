@@ -279,7 +279,7 @@ export const BLOCK_SPECS = {
   },
   map: {
     label: 'Map',
-    fields: [{ n: 'embed', t: 'url', l: 'Google Maps embed URL', hosts: ['www.google.com', 'maps.google.com'] }],
+    fields: [{ n: 'embed', t: 'url', l: 'Google Maps embed URL', hosts: ['www.google.com', 'maps.google.com', 'www.google.ca', 'maps.google.ca'] }],
     defaults: { embed: '' },
   },
   eventSection: {
@@ -407,22 +407,13 @@ function wholeKey(kind: string, body: string): string {
   return `${kind}\u0000\u0000whole\u0000${body}`;
 }
 
-/** "A stored section of this type has no value for this field", as a set key. */
-function absentKey(kind: string, path: string): string {
-  return `${kind}\u0000${path}\u0000\u0000absent`;
-}
-
-/** "A stored section of this type has some value for this field", as a set key. */
-function presentKey(kind: string, path: string): string {
-  return `${kind}\u0000${path}\u0000\u0000present`;
-}
-
 /**
  * What the editor form holds for a field that has no stored value: an empty
- * box, an unticked switch, the first choice, no picture, no items. A form can
- * only send that back, so on its own it does not mean an editor chose it.
- * The editor script gets this value with each field (specsForEditor), so the
- * form and the server apply one rule.
+ * box, an unticked switch, the first choice, no picture, no items. The editor
+ * script gets this with each field (specsForEditor). It uses it to leave out a
+ * field the section never had and the editor never touched, so a missing value
+ * stays missing: sections render a missing value their own way (a banner
+ * without `shorten` is narrow), and only the form knows what was touched.
  */
 export function formEmptyValue(field: FieldSpec): unknown {
   switch (field.t) {
@@ -439,10 +430,6 @@ export function formEmptyValue(field: FieldSpec): unknown {
   }
 }
 
-function isFormEmpty(field: FieldSpec, value: unknown): boolean {
-  return JSON.stringify(value) === JSON.stringify(formEmptyValue(field));
-}
-
 /** A field as the editor script receives it: the spec plus the form's empty state for it. */
 export type EditorFieldSpec = FieldSpec & { empty: unknown; item?: EditorFieldSpec[] };
 
@@ -456,20 +443,14 @@ export function specsForEditor(): Record<string, Omit<BlockSpec, 'fields'> & { f
  * Every field value a page already stores (pass its draft AND published
  * sections). A save uses it to tell a field nobody touched from one an editor
  * changed: an untouched value is kept exactly, so re-saving cannot damage it.
- * It also records which fields a stored section does not have, so a form that
- * sends an empty value for one leaves it missing. A section that cannot be
- * read, or is of an unknown type, is recorded only as a whole.
+ * A section that cannot be read, or is of an unknown type, is recorded only as
+ * a whole.
  */
 export function storedValues(blocks: KindAndBody[]): Set<string> {
   const out = new Set<string>();
   const add = (kind: string, fields: FieldSpec[], data: Record<string, unknown>, prefix: string) => {
-    // A field the section does not have at all. Sections render a missing value
-    // their own way (a banner without `shorten` is narrow), so "missing" has to
-    // survive a save just like a value does.
-    for (const f of fields) if (!Object.hasOwn(data, f.n)) out.add(absentKey(kind, prefix + f.n));
     for (const [name, value] of Object.entries(data)) {
       const field = fields.find((f) => f.n === name);
-      if (field) out.add(presentKey(kind, prefix + name));
       if (field?.t === 'repeater' && Array.isArray(value)) {
         for (const item of value) if (isRecord(item)) add(kind, field.item ?? [], item, `${prefix}${name}[].`);
       } else {
@@ -497,8 +478,8 @@ export function storedValues(blocks: KindAndBody[]): Set<string> {
 // is checked, so a list cannot smuggle in an outside address after a valid one.
 const IMAGE_SINGLE_KEYS = ['src', 'jpg'];
 const IMAGE_LIST_KEYS = ['webp', 'avif', 'webpset', 'jpgset'];
-const IMAGE_SINGLE = /^\/(?!\/)[\w\-./%+@~]*$/;
-const IMAGE_CANDIDATE = /^\/(?!\/)[\w\-./%+@~]*( \d{1,5}[wx])?$/;
+const IMAGE_SINGLE = /^\/(?!\/)[\w\-./%+@~]+$/;
+const IMAGE_CANDIDATE = /^\/(?!\/)[\w\-./%+@~]+( [1-9]\d{0,4}[wx])?$/;
 
 function cleanImage(v: unknown): Record<string, unknown> {
   if (!isRecord(v)) return {};
@@ -579,22 +560,13 @@ function cleanRecord(
       if (isDefault || stored.has(valueKey(kind, path, value))) out[name] = value;
       continue;
     }
-    // The form sent only the field's empty state, and no stored section of this
-    // type on the page has ever had a value there: nobody chose it, so it stays
-    // missing. Once any of them stores a value (an editor ticked the switch in a
-    // draft, or a second section of the type has it), an empty state may be a
-    // choice and is kept; the editor script then leaves an untouched missing
-    // field out, card by card. (A stored value is matched first, below.)
-    const untouchedMissing = isFormEmpty(field, value) && stored.has(absentKey(kind, path)) && !stored.has(presentKey(kind, path));
     if (field.t === 'repeater') {
-      if (untouchedMissing) continue;
       const items = Array.isArray(value) ? value.slice(0, MAX_ITEMS).filter(isRecord) : [];
       out[name] = items.map((item) => cleanRecord(kind, field.item ?? [], item, `${path}[].`, stored, undefined));
       continue;
     }
     // Unchanged since it was stored → keep exactly. Changed → clean by its kind.
-    if (stored.has(valueKey(kind, path, value))) out[name] = value;
-    else if (!untouchedMissing) out[name] = cleanValue(field, value);
+    out[name] = stored.has(valueKey(kind, path, value)) ? value : cleanValue(field, value);
   }
   return out;
 }

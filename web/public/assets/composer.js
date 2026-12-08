@@ -189,9 +189,13 @@
   }
   // One repeater item card: a drag/remove head + its sub-fields (which use
   // data-subfield so a block's own collect() never picks them up).
+  // An item carries its whole stored value (data-extra) and the sub-fields it has
+  // no stored value for (data-absent), exactly as a section card does.
   function repeaterItemHtml(f, data) {
     const sub = f.item.map((sf) => fieldHtml(sf, data ? data[sf.n] : undefined, 'data-subfield')).join('');
-    return `<div class="rep-item" data-rep-item><div class="rep-head"><button type="button" class="rep-grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-rep-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-rep-move="down" aria-label="Move down">↓</button><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-rep-remove>Remove</button></div>${sub}</div>`;
+    const absent = data ? f.item.filter((sf) => !(sf.n in data)).map((sf) => sf.n) : [];
+    const carry = `data-extra="${esc(JSON.stringify(data || {}))}" data-absent="${esc(JSON.stringify(absent))}"`;
+    return `<div class="rep-item" data-rep-item ${carry}><div class="rep-head"><button type="button" class="rep-grip" title="Drag to reorder" aria-hidden="true" tabindex="-1">⠿</button><button type="button" class="moveb" data-rep-move="up" aria-label="Move up">↑</button><button type="button" class="moveb" data-rep-move="down" aria-label="Move down">↓</button><span class="head-spacer"></span><button type="button" class="btn btn--quiet" data-rep-remove>Remove</button></div>${sub}</div>`;
   }
   // `raw`: the stored body of a section this form cannot interpret (a type it
   // doesn't know, or content that can't be read). It is sent back untouched, and
@@ -229,26 +233,45 @@
     if (f.t === 'image') { try { return JSON.parse(el.value || '{}'); } catch { return {}; } }
     return el.value;
   }
+  const parsed = (json, fallback) => { try { const v = JSON.parse(json || ''); return v ?? fallback; } catch { return fallback; } };
+  // Is this the form's state for a field with nothing in it? `f.empty` comes with
+  // the field from the server's list, so the form and the server use one rule.
+  const isFormEmpty = (f, val) => JSON.stringify(val ?? f.empty) === JSON.stringify(f.empty);
+  // Once an editor changes a field, its value is a choice — even if they change
+  // it back to empty — so it is no longer "missing and untouched".
+  function markTouched(e) {
+    const el = e.target.closest && e.target.closest('[data-subfield], [data-field]');
+    if (!el) return;
+    const sub = el.hasAttribute('data-subfield');
+    const scope = el.closest(sub ? '[data-rep-item]' : '[data-block]');
+    if (!scope) return;
+    const name = el.getAttribute(sub ? 'data-subfield' : 'data-field');
+    const absent = parsed(scope.dataset.absent, []);
+    if (absent.includes(name)) scope.dataset.absent = JSON.stringify(absent.filter((n) => n !== name));
+  }
+  list.addEventListener('input', markTouched, true);
+  list.addEventListener('change', markTouched, true);
   function collectRepeater(li, f) {
     const wrap = li.querySelector(`[data-rep="${f.n}"]`);
     if (!wrap) return [];
     return [...wrap.querySelectorAll(':scope > [data-rep-item]')].map((item) => {
-      const obj = {};
-      for (const sf of f.item) { const val = readField(item, sf, 'data-subfield'); if (val !== undefined) obj[sf.n] = val; }
+      const obj = parsed(item.dataset.extra, {});
+      const absent = parsed(item.dataset.absent, []);
+      for (const sf of f.item) {
+        const val = readField(item, sf, 'data-subfield');
+        if (val === undefined) continue;
+        if (absent.includes(sf.n) && isFormEmpty(sf, val)) continue; // was missing, still untouched
+        obj[sf.n] = val;
+      }
       return obj;
     });
   }
-  // Is this the form's state for a field with nothing in it? `f.empty` comes with
-  // the field from the server's list, so the form and the server use one rule.
-  const isFormEmpty = (f, val) => JSON.stringify(val ?? f.empty) === JSON.stringify(f.empty);
   function collect() {
     return cards().map((li) => {
       const kind = li.dataset.kind;
       if (li.dataset.raw !== undefined) return { kind, body: li.dataset.raw };
-      let body = {};
-      try { body = JSON.parse(li.dataset.extra || '{}'); } catch {}
-      let absent = [];
-      try { absent = JSON.parse(li.dataset.absent || '[]'); } catch {}
+      const body = parsed(li.dataset.extra, {});
+      const absent = parsed(li.dataset.absent, []);
       for (const f of specOf(kind).fields) {
         const val = f.t === 'repeater' ? collectRepeater(li, f) : readField(li, f, 'data-field');
         if (val === undefined) continue;
