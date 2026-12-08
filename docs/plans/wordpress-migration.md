@@ -25,7 +25,7 @@ public sites.
 - **A newer article layout:** author and reading time under the title, a
   "Contents" list.
 - **Tracking:** two Tag Manager containers, Analytics, Google Ads and a Trade
-  Desk pixel, running with no cookie notice.
+  Desk pixel.
 - **Smaller things:** a feed of new articles, a designed "page not found" page,
   14 pictures.
 
@@ -62,9 +62,9 @@ stays as the safety net, and as a signed post to FileDrop.
 
 ### FileDrop
 
-The hand-off rules are in FileDrop's repository: `docs/plans/website-enquiries.md`
-(§7), branch `plan/website-enquiry-webhook`. Each website gets its own key, and
-the key decides the agency. The post stays off until FileDrop is built and the
+The hand-off rules are written down in FileDrop's own plan for website
+enquiries. Each website that posts to it gets its own key, and the key decides
+whose enquiry it is. The post stays off until FileDrop is built and the
 owner sets the key as a Worker secret. FileDrop, not this site, imports the old
 WordPress entries.
 
@@ -74,22 +74,23 @@ All on 2026-12-08, in his words or as the option he chose.
 
 | Question | Decision |
 |---|---|
-| Where form enquiries go | "we should have a webhook in FileDrop so that we are able to ingest these foster parent inquiries ... the webhook also has to be able to distinguish between the Annie's Havens website contact coming in and then the Safe Harbors contact coming in." |
+| Where form enquiries go | "we should have a webhook in FileDrop so that we are able to ingest these foster parent inquiries". He added that the webhook must tell this site's enquiries apart from another site's. |
 | Job applications | "I want to have a whole section in FileDrop where we can have like a lightweight candidate thing. So we can mark down if we accept or reject them and if we are going to like interview them. So just something lightweight with some moderately built lifecycle stuff. Okay, and this should go on the HR part for the employee applicants and then potential foster candidates in the foster parents list." |
 | The SharePoint job board | "Oh yeah, we don't have the SharePoint job board anymore." Its code is removed: "Yes, remove the code". |
 | The careers page | "Hand-written pages now, Indeed later": job pages written in the editing console, each with the application form. Indeed has no official widget; its developer access is free but needs an approved partner application, which the owner may make. |
 | Foster-parent screening questions | "Accept, and pass the answers on". Nobody is turned away by the form; the answers go in the email and to FileDrop. |
 | Job application screening (diploma, experience) | "Accept, pass the answers on". |
-| Cookie notice | "Keep the notice: ask first". Tracking starts only after a visitor accepts. |
+| Cookie notice | "Keep the notice: ask first". Tracking starts only after a visitor accepts. (WordPress shows no notice.) |
 | Deploys | "Leave deploys off for now". |
 
 Stated to the owner as what would be done unless he said otherwise, with no
 objection: bring over the newer article layout, a feed and a designed "page not
 found" page; keep WordPress's article categories; use the Instagram link from the
 live site; keep the Our Impact page and the extra privacy-policy section that
-only this site has; put the Google Ads and Trade Desk tags inside Tag Manager, so
-the site holds only Tag Manager and Analytics ids; add no database tables without
-asking him first.
+only this site has; put the Google Ads and Trade Desk tags inside Tag Manager
+instead of adding settings for them (the pixel settings the site already has,
+for Meta, TikTok, LinkedIn and Google Ads, stay as they are, empty unless
+someone fills them in); add no database tables without asking him first.
 
 ## Left out on purpose
 

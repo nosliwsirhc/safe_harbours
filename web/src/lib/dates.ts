@@ -1,5 +1,5 @@
 // Dates as the organisation sees them. The Worker's clock is UTC; the office is
-// in Ontario, so "today" and "end of day" are worked out in its time zone.
+// in Ontario, so "today" is worked out in its time zone.
 export const ORG_TZ = 'America/Toronto';
 
 /** Today's date there, as YYYY-MM-DD. */

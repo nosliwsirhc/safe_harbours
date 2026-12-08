@@ -300,10 +300,10 @@ a.button-secondary {
   padding-right: clamp(0.9375rem, 4vw, 2.5rem);
 }
 
-/* Careers "Current Openings" board. The theme styled #job_list as a fixed 658px
+/* Careers "Current Openings" block. The theme styled #job_list as a fixed 658px
    grey flex box that centred a fixed-size Indeed embed — that was the empty grey
-   panel. For a card grid, make it a normal full-width, content-height section so
-   the openings span like the sections above. #job_list is careers-only. */
+   panel. Make it a normal full-width, content-height section like the sections
+   above. #job_list is careers-only. */
 #job_list {
   display: block;
   height: auto;
@@ -316,28 +316,6 @@ a.button-secondary {
   font-size: clamp(1.6rem, 1rem + 2.4vw, 2.25rem);
   line-height: 1.15;
   text-align: left;
-}
-
-/* Job detail page: the theme renders section headings (Standard duties, Required
-   before hire, etc.) at ~66px — larger than the 48px H1. Scale them down so the job
-   title leads and the section labels read as subordinate. The page-template prefix
-   gives enough specificity to beat the theme's h2 rule. */
-.page-template-page-careers .job h2 {
-  font-size: clamp(1.35rem, 1.05rem + 1.4vw, 1.65rem);
-  line-height: 1.25;
-}
-
-.page-template-page-careers .job .job__rich h3 {
-  font-size: clamp(1.1rem, 0.95rem + 0.7vw, 1.3rem);
-  line-height: 1.3;
-}
-
-/* The job-detail facts card uses position:sticky, which is broken by any
-   overflow-clipping ancestor — and the theme's .off-canvas-wrapper sets
-   overflow:hidden (for the mobile menu). That menu is inline at >=1024px, so it's
-   safe to un-clip there. Scoped to the careers pages and desktop only. */
-@media (width >= 1024px) {
-  .page-template-page-careers .off-canvas-wrapper { overflow: visible; }
 }
 
 /* Careers "In College?" banner — the photo is meant to sit flush on the banner's

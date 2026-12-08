@@ -302,8 +302,8 @@ block (`components/CareersOpenings.astro`) that asks people to email a résumé.
 The site used to show a job board copied from SharePoint lists by a separate
 Worker (`jobs-sync/`). Those lists are gone, and the Worker, its deploy workflow
 and the board's pages were removed in December 2026. Job pages written in the
-editing console, each with an application form, replace it: see
-`../docs/plans/wordpress-migration.md`.
+editing console, each with an application form, are planned to replace it (not
+built yet): see `../docs/plans/wordpress-migration.md`.
 
 ## 11. Gotchas
 
