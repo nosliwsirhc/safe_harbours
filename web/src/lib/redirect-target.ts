@@ -22,6 +22,22 @@ export function normalizePath(path: string): string {
   return p || '/';
 }
 
+/**
+ * A path in the one form redirects are matched in: normalised, repeated slashes
+ * made one, %-codes decoded. A request's path arrives from the router decoded,
+ * re-encoded and with repeated slashes already made one, so a source saved as
+ * /caf%c3%a9, /don%27t or /old//page would otherwise never match the request for
+ * the same address. Both the saved sources and the request go through this.
+ */
+export function redirectMatchKey(path: string): string {
+  const p = normalizePath(path).replace(/\/{2,}/g, '/');
+  try {
+    return decodeURI(p);
+  } catch {
+    return p; // not valid encoding: match it as written
+  }
+}
+
 /** True if `to` is a safe same-origin redirect target (a path, never another host). */
 export function isSameOriginTarget(to: string): boolean {
   const v = to.trim();

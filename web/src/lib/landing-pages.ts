@@ -210,8 +210,7 @@ export async function hasUnpublishedChanges(slug: string): Promise<boolean> {
 
 /** A slug not yet used by any page (appends -2, -3, … on collision). */
 export async function uniquePageSlug(base: string): Promise<string> {
-  const d = db();
-  if (!d) return base;
+  const d = requireDb();
   let slug = base;
   let n = 2;
   for (;;) {

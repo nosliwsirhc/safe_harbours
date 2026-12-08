@@ -109,6 +109,7 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
         btn.addEventListener('click', () => {
           const row = btn.closest('.row');
           if (row.querySelector('.confirm')) return;
+          row.querySelector('.delerr')?.remove(); // a message from an earlier failed try
           btn.style.display = 'none';
           const c = document.createElement('span');
           c.className = 'confirm';

@@ -5,7 +5,7 @@
 // The read that serves visitors is wrapped so a failure can never break request
 // handling; the admin's reads, and every write and delete, report a failure.
 import { db, requireDb } from './db';
-import { normalizePath, targetPath } from './redirect-target';
+import { normalizePath, redirectMatchKey, targetPath } from './redirect-target';
 
 export interface Redirect {
   from: string;
@@ -33,7 +33,7 @@ async function loadMap(): Promise<Map<string, { to: string; status: number }>> {
   if (!d) return map;
   try {
     const { results } = await d.prepare('SELECT from_path, to_path, status FROM redirects').all<Row>();
-    for (const r of results) map.set(r.from_path, { to: r.to_path, status: r.status === 302 ? 302 : 301 });
+    for (const r of results) map.set(redirectMatchKey(r.from_path), { to: r.to_path, status: r.status === 302 ? 302 : 301 });
   } catch {
     // leave the map empty on any error — requests just fall through to normal routing
   }
@@ -57,7 +57,7 @@ export function invalidateRedirectCache(): void {
 export async function lookupRedirect(pathname: string): Promise<{ to: string; status: number } | null> {
   const map = await getMap();
   if (map.size === 0) return null;
-  return map.get(normalizePath(pathname)) ?? null;
+  return map.get(redirectMatchKey(pathname)) ?? null;
 }
 
 /** All redirects, sorted by source path. Throws on a failed read. */

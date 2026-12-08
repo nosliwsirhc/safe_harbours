@@ -181,11 +181,10 @@ export async function publishArticle(slug: string): Promise<boolean> {
   if (!draft) return false;
   await upsert('published', draft);
   if (draft.featured) {
-    const d = db();
     // Clear the flag on every other article's draft as well as its live copy.
     // Left on a draft, it would take the Featured slot back the next time that
     // article is published for any reason.
-    if (d) await d.prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(slug).run();
+    await requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(slug).run();
   }
   return true;
 }
@@ -217,8 +216,7 @@ export function slugify(s: string): string {
 
 /** A slug not yet used by any article (appends -2, -3, … on collision). */
 export async function uniqueSlug(base: string): Promise<string> {
-  const d = db();
-  if (!d) return base;
+  const d = requireDb();
   let slug = base;
   let n = 2;
   for (;;) {
