@@ -54,6 +54,7 @@ web/
 ├── wrangler.jsonc          the DB and MEDIA bindings
 ├── _mirror/                per-page settings + the careers markup (§1)
 ├── db/                     table definitions, seed content, seed script (db/README.md)
+├── import/                 brings the articles over from WordPress as drafts (db/README.md)
 ├── public/
 │   ├── assets/theme/       the WordPress theme's CSS/JS/images
 │   ├── assets/plugins/, assets/includes/   stylesheets the theme's pages load

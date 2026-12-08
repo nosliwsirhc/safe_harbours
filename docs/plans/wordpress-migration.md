@@ -103,9 +103,10 @@ someone fills them in); add no database tables without asking him first.
 
 One pull request each.
 
-1. Remove the SharePoint job code; record this plan. *(this pull request)*
-2. The redirect screen's input checks (issue #61, #63).
-3. The content import.
+1. Remove the SharePoint job code; record this plan. *(#62, merged)*
+2. The redirect screen's input checks (issue #61). *(#63, merged)*
+3. The article import (`web/import/`, see `web/db/README.md`). The pages'
+   small wording differences are made by hand in the editing console. *(#64, merged)*
 4. Forms: the screening questions, and the copy to FileDrop (off until the
    owner sets FileDrop's key on the Worker).
 5. Job pages and the application form. Waits on FileDrop's rules for a job
@@ -115,6 +116,24 @@ One pull request each.
    spam-check keys, the tag ids, the final import, the domain. Also: list the
    deployed `redirects` table and re-enter any redirect saved before the strict
    rule of #63 (the redirect screen now refuses what such a row may hold).
+
+## Redirects to add at go-live
+
+Old addresses that must keep working. The owner chose redirects on the new site
+over editing WordPress (2026-12-08, "Redirects on the new site"). The article
+import lists any new ones it meets in its warnings.
+
+| Old address | New address | Why |
+|---|---|---|
+| `/best-childrens-foster-agencies-in-hamilton` | `/resources/4-best-childrens-foster-agencies-in-hamilton` | An earlier address of the article, still linked from "How to Choose a Foster Agency" |
+| `/best-childrens-foster-agencies-in-mississauga` | `/resources/5-best-childrens-foster-agencies-in-mississauga` | The same |
+| `/does-fostering-a-child-end-in-adoption` | `/resources/does-fostering-a-child-lead-to-adoption` | An earlier address, linked from "Is it Possible to Adopt Your Foster Child?" |
+| `/how-do-you-become-a-foster-parent-in-ontario` | `/resources/how-do-you-become-a-foster-parent-in-ontario-a-step-by-step-guide` | The same |
+
+The comparison of the live site with this one (8 December 2026) also found
+addresses that WordPress answers and this site won't: its category and author
+pages, its feed and its sitemap files. Those go to `/resources` and
+`/sitemap.xml`; the job page waits on step 5.
 
 ## To do outside this repository
 

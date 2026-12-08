@@ -5,6 +5,9 @@
 // blocks, quotes and tables. Everything else is unwrapped, and `xss` blocks
 // dangerous href schemes (javascript:, etc.) itself. The only style kept is a
 // centred, right-aligned or justified text alignment.
+//
+// web/import/ (the WordPress article import) runs this file directly in Node.
+// Keep it free of imports from other files in src/, or that import breaks.
 import { FilterXSS } from 'xss';
 
 const ALIGN = ['style'];
