@@ -5,7 +5,7 @@
   "private": true,
   "description": "Safe Harbours website — Astro rebuild",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "^22.23.4 || ^24.16.0 || >=26.3.0"
   },
   "scripts": {
     "dev": "astro dev",
@@ -23,40 +23,39 @@
     "images": "node scripts/images.mjs"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^13.6.0",
+    "@astrojs/cloudflare": "^14.4.10",
     "@jsquash/jpeg": "^1.6.0",
     "@jsquash/png": "^3.1.1",
     "@jsquash/resize": "^2.1.1",
     "@jsquash/webp": "^1.5.0",
-    "@lexical/html": "^0.45.0",
-    "@lexical/link": "^0.45.0",
-    "@lexical/rich-text": "^0.45.0",
-    "@lexical/utils": "^0.45.0",
-    "astro": "^6.4.8",
-    "jose": "^6.2.3",
-    "lexical": "^0.45.0",
-    "xss": "^1.0.15"
-  },
-  "overrides": {
-    "undici": "^7.26.0",
-    "ws": "^8.21.0"
+    "@lexical/html": "^0.54.0",
+    "@lexical/link": "^0.54.0",
+    "@lexical/list": "^0.54.0",
+    "@lexical/rich-text": "^0.54.0",
+    "@lexical/selection": "^0.54.0",
+    "@lexical/utils": "^0.54.0",
+    "astro": "^7.4.14",
+    "jose": "^6.3.0",
+    "lexical": "^0.54.0",
+    "xss": "^1.0.17"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.9",
+    "@astrojs/check": "^0.9.12",
     "@eslint/js": "^10.0.1",
     "@projectwallace/css-analyzer": "^9.8.2",
-    "astro-eslint-parser": "^1.4.0",
-    "eslint": "^10.4.1",
-    "eslint-plugin-astro": "^1.7.0",
-    "globals": "^17.6.0",
-    "postcss-html": "^1.8.1",
+    "astro-eslint-parser": "^3.2.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "globals": "^17.15.0",
+    "postcss-html": "^2.0.1",
     "purgecss": "^8.0.0",
-    "sharp": "^0.34.5",
-    "stylelint": "^17.12.0",
-    "stylelint-config-standard": "^40.0.0",
-    "stylelint-declaration-block-no-ignored-properties": "^3.0.0",
-    "stylelint-high-performance-animation": "^2.0.0",
+    "sharp": "^0.35.6",
+    "stylelint": "^18.2.0",
+    "stylelint-config-standard": "^41.1.0",
+    "stylelint-declaration-block-no-ignored-properties": "^3.1.0",
+    "stylelint-high-performance-animation": "^2.1.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.61.0"
+    "typescript-eslint": "^8.75.0",
+    "wrangler": "4.171.0"
   }
 }

@@ -13,6 +13,11 @@ export default defineConfig({
   // serves no-slash URLs with a 200 instead of 308-redirecting to a trailing
   // slash — keeps the served URL matching our no-slash canonicals.
   build: { format: 'file' },
+  // Astro 7 changed the default to 'jsx' (React-style whitespace rules), which
+  // drops whitespace that spans a line break between elements in `.astro`
+  // templates. `true` keeps Astro 6's lossless compression, so the built pages
+  // stay as they were. It has no effect on content rendered with `set:html`.
+  compressHTML: true,
   // imageService 'compile' transforms images at build time for prerendered
   // routes instead of using a runtime Cloudflare Images binding. Combined with
   // passthroughImageService below, this avoids requiring an IMAGES binding on

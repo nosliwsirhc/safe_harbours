@@ -13,8 +13,8 @@
     "db:apply:local": "wrangler d1 execute safeharbours-jobs --local --file=./schema.sql"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20260601.1",
-    "typescript": "^5.6.3",
-    "wrangler": "^4.103.0"
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "typescript": "^6.0.3",
+    "wrangler": "^4.171.1"
   }
 }
