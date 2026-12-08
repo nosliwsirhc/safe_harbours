@@ -73,7 +73,8 @@ if it predates the check.
 | `ga4_id` / `gtm_id` | `lib/tag-ids.ts` | injected raw into an inline `<script>` |
 | Marketing pixel IDs | `lib/pixel-ids.ts` | per-vendor ID format |
 | Form event names | `lib/form-conversions.ts` | GA4 event-name rules |
-| Redirect target / thank-you URL | `lib/redirect-target.ts` (`isSameOriginTarget`) | **same-origin only — NOT `lib/sanitize.sanitizeUrl`, which allows any host → open redirect** |
+| Redirect source and target | `lib/redirect-target.ts` (`readRedirectInput`) | **an allow-list:** plain ASCII path segments between single slashes, no `.`/`..` parts, not the site's own prefixes; a target's `?query`/`#fragment` printable ASCII. Stored exactly as checked, so one address has one spelling. **Never `lib/sanitize.sanitizeUrl`, which allows any host → open redirect** |
+| Thank-you URL | `lib/redirect-target.ts` (`isSameOriginTarget`) | same-site path only |
 | Campaign slug | `lib/reserved-slugs.ts` | one part (no slash inside), stored as `normalizeSlug` returns it; can't shadow app routes / assets / redirects |
 | Block bodies | `lib/blocks.ts` → `cleanBlocks` (+ `lib/sanitize.ts`) | field by field, from the one list of section types: a value identical to what the page already stores is kept exactly, a changed value is cleaned by its kind (text, formatted text, link, picture, choice), and a save that cannot be read is refused |
 
