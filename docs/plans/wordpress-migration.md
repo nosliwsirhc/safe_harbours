@@ -103,9 +103,10 @@ someone fills them in); add no database tables without asking him first.
 
 One pull request each.
 
-1. Remove the SharePoint job code; record this plan. *(this pull request)*
-2. The redirect screen's input checks (issue #61).
-3. The content import.
+1. Remove the SharePoint job code; record this plan. *(#62, merged)*
+2. The redirect screen's input checks (issue #61, #63).
+3. The article import (`web/import/`, see `web/db/README.md`). The pages'
+   small wording differences are made by hand in the editing console.
 4. Forms: the screening questions, and the copy to FileDrop.
 5. Job pages and the application form. Waits on FileDrop's rules for a job
    application and its résumé.
