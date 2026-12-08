@@ -1,20 +1,10 @@
 import type { APIRoute } from 'astro';
 import { env as workerEnv } from 'cloudflare:workers';
-import { isValidEmail } from '../../lib/form';
+import { isValidEmail, oneLine, textField } from '../../lib/form';
 import { renderEmail } from '../../lib/email';
-import { getSettings } from '../../lib/content';
-import { safeFormConversions, conversionFor } from '../../lib/form-conversions';
-
-// The configured thank-you redirect for this signup form (keyed by its source),
-// or undefined. Wrapped so a settings read can never break a submission.
-async function thankYouFor(source: string): Promise<string | undefined> {
-  try {
-    const conv = safeFormConversions((await getSettings()).form_conversions);
-    return conversionFor(conv, source).thankYou || undefined;
-  } catch {
-    return undefined;
-  }
-}
+import { thankYouPathFor } from '../../lib/content';
+import { checkTurnstile } from '../../lib/turnstile';
+import { json } from '../../lib/json-response';
 
 // On-demand newsletter signup. Adds the subscriber to the account's Resend
 // Contacts (POST /contacts — the modern replacement for the now-deprecated
@@ -23,53 +13,49 @@ async function thankYouFor(source: string): Promise<string | undefined> {
 // form's Cloudflare Turnstile widget plus a honeypot (`company`).
 export const prerender = false;
 
-const TURNSTILE_VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-const TEST_SECRET = '1x0000000000000000000000000000000AA';
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-
 export const POST: APIRoute = async ({ request, clientAddress }) => {
   const env = workerEnv as unknown as Record<string, string | undefined>;
 
-  let data: Record<string, string | undefined>;
+  let raw: unknown;
   try {
-    data = (await request.json());
+    raw = await request.json();
   } catch {
     return json({ ok: false, error: 'Invalid request.' }, 400);
   }
+  if (typeof raw !== 'object' || raw === null) return json({ ok: false, error: 'Invalid request.' }, 400);
+  const data = raw as Record<string, unknown>;
 
   // Honeypot: real users leave this empty.
-  if ((data.company ?? '').trim()) return json({ ok: true });
+  if (textField(data.company, 200)) return json({ ok: true });
 
-  // Require a verified Cloudflare Turnstile token (the newsletter form renders a widget).
-  const secret = env.TURNSTILE_SECRET_KEY ?? TEST_SECRET;
-  let verified = false;
-  try {
-    const body = new URLSearchParams({ secret, response: data.token ?? '' });
-    if (clientAddress) body.set('remoteip', clientAddress);
-    const r = await fetch(TURNSTILE_VERIFY, { method: 'POST', body });
-    const result: unknown = await r.json();
-    verified = typeof result === 'object' && result !== null && 'success' in result && result.success === true;
-  } catch {
-    // Verification request failed → leave `verified` false.
+  // The form's spam check (Cloudflare Turnstile) must pass. A site deployed
+  // without its secret refuses the form; it does not wave everything through.
+  const check = await checkTurnstile({
+    secret: env.TURNSTILE_SECRET_KEY,
+    token: textField(data.token, 4000),
+    ip: clientAddress,
+    dev: import.meta.env.DEV,
+  });
+  if (check === 'not-configured') {
+    console.error('[subscribe] TURNSTILE_SECRET_KEY is not set; refusing the form.');
+    return json({ ok: false, error: 'Sign-up is not available right now. Please email us.' }, 503);
   }
-  if (!verified) {
+  if (check !== 'passed') {
     return json({ ok: false, error: 'Verification failed. Please complete the check and try again.' }, 400);
   }
 
-  const name = (data.name ?? '').trim();
-  const email = (data.email ?? '').trim();
+  const name = oneLine(data.name, 120);
+  const email = textField(data.email, 254);
   if (!isValidEmail(email)) {
     return json({ ok: false, error: 'Please enter a valid email address.' }, 422);
   }
   // Which form they came from (footer vs Resources sign-up) — also the conversion
   // config key for the per-form thank-you redirect.
-  const source = (data.source ?? '').trim() || 'Website form';
+  const source = oneLine(data.source, 80) || 'Website form';
 
   const apiKey = env.RESEND_TOKEN ?? env.RESEND_API_KEY;
   if (!apiKey) {
-    if (import.meta.env.DEV) return json({ ok: true, dev: true, redirect: await thankYouFor(source) });
+    if (import.meta.env.DEV) return json({ ok: true, dev: true, redirect: await thankYouPathFor(source) });
     return json({ ok: false, error: 'Subscriptions are not configured yet. Please email us.' }, 500);
   }
 
@@ -93,7 +79,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     });
     // 2xx = added (or already present). On any other status fall through to the
     // email backstop so the signup isn't lost.
-    if (res.ok) return json({ ok: true, redirect: await thankYouFor(source) });
+    if (res.ok) return json({ ok: true, redirect: await thankYouPathFor(source) });
   } catch {
     /* fall through to email backstop */
   }
@@ -128,5 +114,5 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return json({ ok: false, error: 'Could not reach our mail service. Please try again.' }, 502);
   }
 
-  return json({ ok: true, redirect: await thankYouFor(source) });
+  return json({ ok: true, redirect: await thankYouPathFor(source) });
 };

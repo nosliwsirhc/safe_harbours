@@ -6,10 +6,11 @@
 //      JWT here as defence-in-depth, so the app trusts the identity only when the
 //      request genuinely came through Access (not, say, the *.workers.dev URL).
 //   2. Shared password (fallback) — the ADMIN_TOKEN secret, set as an httpOnly
-//      cookie on login. Used until Access is configured, then it can be removed.
+//      cookie on login. It works ONLY while Access is not configured. Once the
+//      two Access settings are present the password is refused, at sign-in and
+//      on every request, even if the ADMIN_TOKEN secret is still set.
 //
-// Access is INERT until its two env vars are set, so this is safe to ship before
-// the Cloudflare Access application exists.
+// With neither configured, nobody can sign in.
 import { env } from 'cloudflare:workers';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
@@ -22,8 +23,9 @@ interface AdminEnv {
 }
 const cfg = (): AdminEnv => env;
 
+/** The shared password, or '' when there is none or Cloudflare Access has replaced it. */
 export function adminToken(): string {
-  return cfg().ADMIN_TOKEN ?? '';
+  return accessConfigured() ? '' : (cfg().ADMIN_TOKEN ?? '');
 }
 
 function readCookie(request: Request, name: string): string | null {
@@ -74,17 +76,23 @@ export async function accessEmail(request: Request): Promise<string | null> {
   }
 }
 
+/** True when both Cloudflare Access settings are present, which turns the password off. */
+export function accessConfigured(): boolean {
+  const { CF_ACCESS_TEAM_DOMAIN: team, CF_ACCESS_AUD: aud } = cfg();
+  return Boolean(team && aud);
+}
+
 /** Cloudflare Access global logout URL, or null when Access isn't configured. */
 export function accessLogoutUrl(): string | null {
   const team = cfg().CF_ACCESS_TEAM_DOMAIN;
-  return team ? `https://${team}/cdn-cgi/access/logout` : null;
+  return team && accessConfigured() ? `https://${team}/cdn-cgi/access/logout` : null;
 }
 
 // --- Shared password (fallback) ----------------------------------------------
 
 function hasValidPassword(request: Request): boolean {
   const tok = adminToken();
-  if (!tok) return false; // no secret configured → password path closed
+  if (!tok) return false; // no password, or Access is configured → password path closed
   const raw = readCookie(request, 'sh_admin');
   if (!raw) return false;
   try {
@@ -96,10 +104,18 @@ function hasValidPassword(request: Request): boolean {
 
 // --- Public API --------------------------------------------------------------
 
-/** True when the request carries a valid Access identity OR the admin password. */
-export async function isAuthed(request: Request): Promise<boolean> {
-  if (await accessEmail(request)) return true;
-  return hasValidPassword(request);
+// One answer per request: the middleware's gate and the page or endpoint behind
+// it both ask, and the Access token should be verified once.
+const answers = new WeakMap<Request, Promise<boolean>>();
+
+/** True when the request carries a valid Access identity, or (only without Access) the admin password. */
+export function isAuthed(request: Request): Promise<boolean> {
+  let answer = answers.get(request);
+  if (!answer) {
+    answer = accessEmail(request).then((email) => Boolean(email) || hasValidPassword(request));
+    answers.set(request, answer);
+  }
+  return answer;
 }
 
 export function sessionCookie(token: string): string {

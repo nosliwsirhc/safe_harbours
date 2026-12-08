@@ -2,8 +2,9 @@
 // cache lookup, so a retired/moved URL 301s straight from the edge. The whole set
 // is small and read on nearly every request, so it's held in an isolate-global
 // ~60s map (one D1 read per isolate per window) rather than a query per request.
-// Every read is wrapped so a failure can never break request handling.
-import { env } from 'cloudflare:workers';
+// The read that serves visitors is wrapped so a failure can never break request
+// handling; the admin's reads, and every write and delete, report a failure.
+import { db, requireDb } from './db';
 import { normalizePath, targetPath } from './redirect-target';
 
 export interface Redirect {
@@ -16,11 +17,6 @@ interface Row {
   from_path: string;
   to_path: string;
   status: number;
-}
-
-function db(): D1Database | null {
-  const d = (env as unknown as { DB?: D1Database }).DB;
-  return d ?? null;
 }
 
 // --- Isolate-global redirect map -----------------------------------------------
@@ -64,22 +60,16 @@ export async function lookupRedirect(pathname: string): Promise<{ to: string; st
   return map.get(normalizePath(pathname)) ?? null;
 }
 
-/** All redirects, for the admin list (sorted by source path). */
-export async function listRedirects(): Promise<Redirect[]> {
-  const d = db();
-  if (!d) return [];
-  try {
-    const { results } = await d.prepare('SELECT from_path, to_path, status FROM redirects ORDER BY from_path').all<Row>();
-    return results.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status === 302 ? 302 : 301 }));
-  } catch {
-    return [];
-  }
+/** All redirects, sorted by source path. Throws on a failed read. */
+export async function listRedirectsStrict(): Promise<Redirect[]> {
+  const d = requireDb();
+  const { results } = await d.prepare('SELECT from_path, to_path, status FROM redirects ORDER BY from_path').all<Row>();
+  return results.map((r) => ({ from: r.from_path, to: r.to_path, status: r.status === 302 ? 302 : 301 }));
 }
 
 /** Upsert a redirect (keyed by from_path). Caller validates + cycle-checks first. */
 export async function saveRedirect(from: string, to: string, status: number): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   await d
     .prepare(
       `INSERT INTO redirects (from_path, to_path, status, updated_at) VALUES (?, ?, ?, ?)
@@ -90,16 +80,11 @@ export async function saveRedirect(from: string, to: string, status: number): Pr
   invalidateRedirectCache();
 }
 
-/** Remove a redirect by its source path. */
+/** Remove a redirect by its source path. Throws if it could not be removed. */
 export async function deleteRedirect(from: string): Promise<void> {
-  const d = db();
-  if (!d) return;
-  try {
-    await d.prepare('DELETE FROM redirects WHERE from_path = ?').bind(normalizePath(from)).run();
-    invalidateRedirectCache();
-  } catch {
-    /* ignore */
-  }
+  const d = requireDb();
+  await d.prepare('DELETE FROM redirects WHERE from_path = ?').bind(normalizePath(from)).run();
+  invalidateRedirectCache();
 }
 
 /**
@@ -110,7 +95,7 @@ export async function deleteRedirect(from: string): Promise<void> {
 export async function wouldCreateCycle(from: string, to: string): Promise<boolean> {
   const f = normalizePath(from);
   const graph = new Map<string, string>();
-  for (const r of await listRedirects()) graph.set(normalizePath(r.from), targetPath(r.to));
+  for (const r of await listRedirectsStrict()) graph.set(normalizePath(r.from), targetPath(r.to));
   graph.set(f, targetPath(to)); // apply the proposed edge
 
   let cur = targetPath(to);

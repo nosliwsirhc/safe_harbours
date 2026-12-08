@@ -6,11 +6,18 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { listAdminArticles } from '../../../lib/articles';
+import { listAdminArticlesStrict, type AdminArticle } from '../../../lib/articles';
+import { notLoaded } from '../../../lib/admin-load-error';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
-const articles = await listAdminArticles();
+let articles: AdminArticle[];
+try {
+  articles = await listAdminArticlesStrict();
+} catch (err) {
+  console.error('admin/articles: list failed', err);
+  return notLoaded('The list of articles');
+}
 const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }));
 ---
 <AdminLayout title="Resources" active="articles">
@@ -102,6 +109,7 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
         btn.addEventListener('click', () => {
           const row = btn.closest('.row');
           if (row.querySelector('.confirm')) return;
+          row.querySelector('.delerr')?.remove(); // a message from an earlier failed try
           btn.style.display = 'none';
           const c = document.createElement('span');
           c.className = 'confirm';
@@ -110,11 +118,18 @@ const fmt = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(
           const cancel = () => { c.remove(); btn.style.display = ''; };
           c.querySelector('.no').addEventListener('click', cancel);
           c.querySelector('.yes').addEventListener('click', async () => {
+            let why = 'Could not reach the server.';
             try {
               const res = await fetch('/api/admin/articles', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'delete', slug: btn.dataset.slug }) });
-              if ((await res.json()).ok) { row.remove(); return; }
+              const data = await res.json();
+              if (data.ok) { row.remove(); return; }
+              why = data.error || 'Could not delete.';
             } catch {}
+            // Not deleted: put the button back and say so next to it.
             cancel();
+            let note = row.querySelector('.delerr');
+            if (!note) { note = document.createElement('span'); note.className = 'delerr'; note.setAttribute('role', 'alert'); note.style.cssText = 'color: var(--danger); font-size: 0.85rem; font-weight: 600;'; btn.after(note); }
+            note.textContent = ' ' + why;
           });
           c.querySelector('.yes').focus();
         });

@@ -1,19 +1,17 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { getPageStrict, savePageDraft, deletePage, type Page } from '../../../lib/landing-pages';
-import { isValidCampaignSlug } from '../../../lib/reserved-slugs';
+import { isValidCampaignSlug, normalizeSlug } from '../../../lib/reserved-slugs';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { toPlainText } from '../../../lib/sanitize';
 import { flushPublicPages } from '../../../lib/cache';
+import { json } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven campaign pages. POST saves the DRAFT (create
 // or update — metadata and/or blocks); DELETE removes the page entirely. Mirrors
 // the admin-write hardening: validate every editor-authored value that gets
 // rendered/injected, and never let a D1 write throw uncaught.
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
@@ -25,10 +23,14 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
 
-  const slug = (payload.slug ?? '').trim().toLowerCase();
+  const slug = typeof payload.slug === 'string' ? payload.slug : '';
   // The slug becomes a live URL — reject reserved/malformed values up front (this
-  // also stops a page being authored onto an app route or asset prefix).
-  if (!isValidCampaignSlug(slug)) {
+  // also stops a page being authored onto an app route or asset prefix). It must
+  // arrive in its stored form: an address with a stray slash, a space or a
+  // capital letter is refused, not quietly tidied, because tidying it would read and overwrite a different page
+  // (the one at the tidied address). The "new page" form tidies what was typed
+  // before it gets here.
+  if (slug !== normalizeSlug(slug) || !isValidCampaignSlug(slug)) {
     return json({ ok: false, error: 'That web address can’t be used. Use lowercase letters, numbers and dashes — and not a reserved name.' }, 400);
   }
 
@@ -85,7 +87,10 @@ export const DELETE: APIRoute = async ({ request }) => {
   } catch {
     return json({ ok: false, error: 'Invalid JSON' }, 400);
   }
-  const slug = (payload.slug ?? '').trim().toLowerCase();
+  // Deleting takes the address exactly as stored (lowercased), not normalised,
+  // so this endpoint can still remove a page that an older version saved with a
+  // stray slash. No screen can open such a page; it takes a direct call here.
+  const slug = typeof payload.slug === 'string' ? payload.slug.trim().toLowerCase() : '';
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {

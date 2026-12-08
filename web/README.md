@@ -118,7 +118,8 @@ Loaded by `ThemeLayout` on every page. It's **generic** (no per-form config):
 1. **Turnstile:** finds every `.cf-turnstile` widget, sets its `data-sitekey` to
    `window.__TS_KEY` (injected by `ThemeLayout` from `PUBLIC_TURNSTILE_SITE_KEY`),
    then loads the Turnstile API, which auto-renders the widgets and injects each
-   form's hidden `cf-turnstile-response` input.
+   form's hidden `cf-turnstile-response` input. With no key the widget is not
+   loaded and a submit says the form is unavailable.
 2. **Binding `form.sh-form`:** each form declares its target via
    `data-endpoint` (`/api/contact` or `/api/subscribe`), its success message via
    `data-success`, and uses **semantic field names** (`first`, `last`, `email`,
@@ -135,9 +136,12 @@ Both are `prerender = false` (run on the Worker), read env via
 `import { env } from 'cloudflare:workers'`, and follow the same gate:
 
 1. **Honeypot** filled → silently return `{ ok: true }` (pretend success).
-2. **Verify Turnstile** — POST the `token` + `TURNSTILE_SECRET_KEY` to
-   `siteverify`. Fail → `400 "Verification failed…"`.
-3. **Validate** (`src/lib/form.ts`): `isValidEmail`, `isValidPhone` (10-digit NANP).
+2. **Verify Turnstile** (`src/lib/turnstile.ts`) — POST the `token` +
+   `TURNSTILE_SECRET_KEY` to `siteverify`. Fail → `400 "Verification failed…"`.
+   No secret set on a deployed site → `503`, the form is refused.
+3. **Read and validate** (`src/lib/form.ts`): every field is read as text and cut
+   to a length (`textField`, `oneLine`); then `isValidEmail`, `isValidPhone`
+   (10-digit NANP).
 4. **Act:**
    - **Contact:** render a branded HTML email (`src/lib/email.ts` `renderEmail()`)
      and `POST https://api.resend.com/emails` to `CONTACT_TO`
@@ -163,10 +167,11 @@ automated browsers by design — test form submission as a real human, not headl
   `CONTACT_TO` / `CONTACT_FROM`.
 - **Build-time value** (a GitHub Actions secret): `PUBLIC_TURNSTILE_SITE_KEY`.
 - In `npm run dev` with no secrets, endpoints return `{ ok: true, dev: true }`
-  without sending, and Turnstile uses Cloudflare's always-pass test key.
-- **Known gap:** the same test-key fallback applies in production if
-  `TURNSTILE_SECRET_KEY` is ever missing, so a deploy without it would accept any
-  robot. Set both keys before any cutover.
+  without sending, and Turnstile uses Cloudflare's always-pass test pair.
+- **A deployed site without the keys refuses its forms.** The test pair is used
+  in local development only. A build without `PUBLIC_TURNSTILE_SITE_KEY` shows no
+  widget and the forms say they are unavailable; a Worker without
+  `TURNSTILE_SECRET_KEY` answers `503`. Set both before any cutover.
 
 ## 6. Images
 
@@ -206,13 +211,18 @@ middleware caches them itself with the **Cache API** (`caches.default`):
   stores the `200 text/html` response for **`s-maxage=60`** (per data centre).
   Repeat hits are served from the edge with **no D1 read**.
 - **Never cached:** `/admin` and `/api` (`private, no-store`), `/media` (caches
-  itself), anything with a `Set-Cookie`, and — importantly — **any request with
-  the `sh_admin` cookie or a `?preview=…` param**. The admin preview loads the
-  public URL with `?preview=1` to render the *draft*, so caching it would both
-  show editors stale drafts and leak unpublished drafts to the public. An editor
-  signed in with the local password therefore always bypasses the cache. An
-  editor signed in through Cloudflare Access carries no `sh_admin` cookie, so
-  outside the preview they see cached pages like any visitor (up to 60 s old).
+  itself), anything with a `Set-Cookie`, and — importantly — **any request from
+  a signed-in editor**. The admin preview loads the public URL with `?preview=1`
+  to render the *draft*, so caching it would both show editors stale drafts and
+  leak unpublished drafts to the public. The sign-in is verified, and only when a
+  sign-in cookie (`sh_admin` or Access's `CF_Authorization`) is present: a
+  made-up cookie, or `?preview` from someone not signed in, gets the cached
+  published page like any other visit.
+- **Sent with every page and endpoint** (`middleware.ts`):
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`,
+  `Referrer-Policy: strict-origin-when-cross-origin`. There is no
+  Content-Security-Policy yet; the pages use inline scripts and Tag Manager, so
+  one needs its own piece of work.
 - A cached hit must be **copied into a fresh `Response`** before returning —
   Cache API responses have immutable headers (see Gotchas, below).
 - An **`x-edge-cache: HIT|MISS`** header is added so caching is observable
@@ -277,7 +287,9 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
   `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the editing
   console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
   and `CF_ZONE_ID` for a global cache purge on publish. Leave `ADMIN_TOKEN` unset
-  in production (it is the local sign-in password, and it works wherever it is set).
+  in production: it is the local sign-in password. (It is refused once both
+  Access settings are present, but a Worker with the password and without Access
+  is protected by that password alone.)
 - **Table definitions are not applied by a deploy.** See `db/README.md`.
 - `web/package.json` pins `wrangler` to the version `@cloudflare/vite-plugin`
   uses; bump the two together.

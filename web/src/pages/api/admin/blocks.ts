@@ -3,14 +3,12 @@ import { isAuthed } from '../../../lib/admin';
 import { getBlocksStrict, replaceBlocks } from '../../../lib/content';
 import { cleanBlocks, storedValues } from '../../../lib/blocks';
 import { isEditableArea } from '../../../lib/pages';
+import { json } from '../../../lib/json-response';
 
 // On-demand: save the content blocks for one (page, slot). The admin posts the
 // blocks as JSON in their on-screen (drag-ordered) order; positions are derived
 // from the array index in replaceBlocks().
 export const prerender = false;
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);

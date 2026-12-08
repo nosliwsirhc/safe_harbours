@@ -8,7 +8,8 @@
 // structurally impossible — a flush always targets exactly what a visit warmed.
 
 // Query params allowed to take part in the cache key. EMPTY by design: no public
-// page varies its HTML by query string (?preview bypasses the cache entirely), and
+// page varies its HTML by query string (a signed-in editor's ?preview bypasses the
+// cache, and a response to any ?preview request is never stored), and
 // anything kept here would NOT be matched by flushPublicPages(), which deletes the
 // bare path. If a feature ever needs a param in the key, add it here AND teach the
 // flush to include it — never one side alone.

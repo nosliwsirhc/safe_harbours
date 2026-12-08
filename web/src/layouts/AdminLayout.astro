@@ -71,8 +71,9 @@ const { title, active } = Astro.props;
       }
       .admin-bar nav a[aria-current='true'] { color: #fff; border-bottom-color: var(--accent); }
       .admin-bar nav a:hover { color: #fff; }
-      .admin-bar__out { margin-left: auto; color: #c9ccd6; text-decoration: none; font-weight: 600; font-size: 0.85rem; }
-      .admin-bar__out:hover { color: #fff; }
+      .admin-bar__out { margin: 0 0 0 auto; }
+      .admin-bar__out button { font: inherit; font-weight: 600; font-size: 0.85rem; color: #c9ccd6; background: none; border: 0; padding: 0; cursor: pointer; }
+      .admin-bar__out button:hover { color: #fff; }
 
       .btn {
         font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px;
@@ -97,7 +98,7 @@ const { title, active } = Astro.props;
         <a href="/admin/redirects" aria-current={active === 'redirects' ? 'true' : undefined}>Redirects</a>
         <a href="/admin/settings" aria-current={active === 'settings' ? 'true' : undefined}>Settings</a>
       </nav>
-      <a class="admin-bar__out" href="/api/admin/logout">Log out</a>
+      <form class="admin-bar__out" method="POST" action="/api/admin/logout"><button type="submit">Log out</button></form>
     </header>
     <slot />
   </body>

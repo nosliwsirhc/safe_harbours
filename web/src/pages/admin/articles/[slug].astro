@@ -6,7 +6,8 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { listAdminArticles, hasUnpublishedChanges, getArticleForEditing, type Article } from '../../../lib/articles';
+import { listAdminArticlesStrict, hasUnpublishedChanges, getArticleForEditing, type AdminArticle, type Article } from '../../../lib/articles';
+import { notLoaded } from '../../../lib/admin-load-error';
 import '../../../styles/admin-editor.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -14,19 +15,18 @@ if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 const slug = Astro.params.slug ?? '';
 // A failed read must not open the live article in place of an unreadable draft:
 // the next autosave would overwrite that draft. Refuse to open the editor instead.
+// The list of all articles fills the "related articles" picker, which is saved
+// back with the article: an empty list after a failed read would clear it.
 let article: Article | null;
+let all: AdminArticle[];
 try {
-  article = await getArticleForEditing(slug);
+  [article, all] = await Promise.all([getArticleForEditing(slug), listAdminArticlesStrict()]);
 } catch (err) {
   console.error('admin/articles: load failed', err);
-  return new Response('The article could not be loaded just now, so the editor was not opened. Nothing was changed. Reload to try again.', {
-    status: 503,
-    headers: { 'content-type': 'text/plain; charset=utf-8' },
-  });
+  return notLoaded('The article');
 }
 if (!article) return Astro.redirect('/admin/articles');
 
-const all = await listAdminArticles();
 const others = all.filter((a) => a.slug !== slug);
 const categories = [...new Set(all.map((a) => a.category).filter(Boolean))].sort();
 const unpublished = await hasUnpublishedChanges(slug);
@@ -199,6 +199,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
     initRichText();
     initPreviewViewport();
   </script>
+  <script src="/assets/upload-image.js" is:inline></script>
   <script is:inline define:vars={{ slug }}>
     const saveEl = document.getElementById('save');
     const errbar = document.getElementById('errbar');
@@ -301,13 +302,10 @@ const previewSrc = `/resources/${slug}?preview=1`;
       file.addEventListener('change', async () => {
         if (!file.files[0]) return;
         msg.textContent = 'Resizing…';
-        const fd = new FormData(); fd.append('file', file.files[0]);
-        try {
-          const res = await fetch('/api/admin/upload', { method: 'POST', body: fd });
-          const d = await res.json();
-          if (d.ok) { valEl.value = d.img.jpg; thumb.src = d.img.jpg; thumb.hidden = false; msg.textContent = ''; syncRm(); saveAndReload(); }
-          else msg.textContent = d.error || 'Upload failed';
-        } catch { msg.textContent = 'Upload failed'; }
+        // upload-image.js shrinks a large photo, sends it, and never throws.
+        const d = await window.shUploadImage(file.files[0]);
+        if (d.ok) { valEl.value = d.img.jpg; thumb.src = d.img.jpg; thumb.hidden = false; msg.textContent = ''; syncRm(); saveAndReload(); }
+        else msg.textContent = d.error;
         file.value = '';
       });
     }

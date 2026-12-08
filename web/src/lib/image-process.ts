@@ -87,7 +87,7 @@ export async function processImage(input: ArrayBuffer, type: string, widths: num
   if (W < 1 || H < 1) throw new Error('Image has no dimensions');
 
   const targets = widths.filter((w) => w < W);
-  targets.push(W); // always keep the (capped) original width as the largest
+  targets.push(W); // always keep the original width as the largest (the upload route caps it)
 
   const variants: Variant[] = [];
   for (const tw of targets) {

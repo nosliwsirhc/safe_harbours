@@ -47,7 +47,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 
 | Piece | File(s) |
 |---|---|
-| D1 reads and writes. Reads for the public pages never fail a page (they return nothing on an error); reads that feed a save, a publish or the page, campaign-page and article editors report failure; writes throw and the endpoint answers with an error. Not yet true of: the Settings page and the admin list pages, which read leniently (issue #58), and deleting an article, a campaign page or a redirect, which swallows a database error and answers as if it worked | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
+| D1 reads and writes. Reads for the public pages never fail a page (they return nothing on an error); reads that feed a save, a publish or an admin screen report failure, and the screen does not open (`lib/admin-load-error.ts`); writes and deletes throw and the endpoint answers with an error. One lenient read is left on the admin side: the "unpublished changes" label | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
 | Section types: the one list (fields, starting values, save-time cleaning) | `lib/blocks.ts` (tests: `lib/blocks.test.ts`) |
 | Editable-pages registry | `lib/pages.ts` |
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
@@ -58,7 +58,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
-| Auth | `lib/admin.ts` (Cloudflare Access JWT; password path is a fallback) |
+| Auth | `lib/admin.ts` (Cloudflare Access JWT; the password works only while Access is not configured). `middleware.ts` asks `lib/admin-gate.ts` which requests need sign-in, judged on the path as the router decoded it and on the route that matched, and refuses the rest before any admin page or endpoint runs; each of those also checks for itself |
 
 ### Security model (important)
 
@@ -74,7 +74,7 @@ if it predates the check.
 | Marketing pixel IDs | `lib/pixel-ids.ts` | per-vendor ID format |
 | Form event names | `lib/form-conversions.ts` | GA4 event-name rules |
 | Redirect target / thank-you URL | `lib/redirect-target.ts` (`isSameOriginTarget`) | **same-origin only — NOT `lib/sanitize.sanitizeUrl`, which allows any host → open redirect** |
-| Campaign slug | `lib/reserved-slugs.ts` | can't shadow app routes / assets / redirects |
+| Campaign slug | `lib/reserved-slugs.ts` | one part (no slash inside), stored as `normalizeSlug` returns it; can't shadow app routes / assets / redirects |
 | Block bodies | `lib/blocks.ts` → `cleanBlocks` (+ `lib/sanitize.ts`) | field by field, from the one list of section types: a value identical to what the page already stores is kept exactly, a changed value is cleaned by its kind (text, formatted text, link, picture, choice), and a save that cannot be read is refused |
 
 Write endpoints follow one pattern: validate input → `try/catch` the D1/R2 write →
@@ -153,9 +153,12 @@ npm run dev                             # auth + D1 (use astro preview for the e
 ```
 
 Sign in at `/admin` with your `ADMIN_TOKEN` (locally). Production is meant to use
-Cloudflare Access (single sign-on). The password path is **not** switched off by
-that: it works wherever an `ADMIN_TOKEN` secret is set, so leave that secret
-unset in production.
+Cloudflare Access (single sign-on). Once both Access settings
+(`CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`) are present the password is refused,
+at sign-in and on every request, even if an `ADMIN_TOKEN` secret is still set.
+With neither Access nor a password configured, nobody can sign in. The password
+cookie holds the password itself and does not expire before the browser closes,
+so treat the password as a stopgap for local work, not as production sign-in.
 
 ## Deploying changes
 

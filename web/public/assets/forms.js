@@ -12,9 +12,11 @@
       errors + an inline success state,
    3) keep the scroll-to-play behaviour for mirrored autoplay videos. */
 (function () {
-  var TEST_KEY = '1x00000000000000000000AA'; // Cloudflare always-pass test key
+  // The widget's site key. ThemeLayout sets it (in local development, to
+  // Cloudflare's test key). With none set the spam check cannot run, so the
+  // forms say they are unavailable instead of pretending to work.
   function tsKey() {
-    return window.__TS_KEY && String(window.__TS_KEY).length ? window.__TS_KEY : TEST_KEY;
+    return window.__TS_KEY && String(window.__TS_KEY).length ? String(window.__TS_KEY) : '';
   }
 
   // ---- validation helpers ----
@@ -33,7 +35,7 @@
   // auto-renders them and injects each form's cf-turnstile-response input. ----
   function initTurnstile() {
     var widgets = document.querySelectorAll('.cf-turnstile');
-    if (!widgets.length) return;
+    if (!widgets.length || !tsKey()) return;
     for (var i = 0; i < widgets.length; i++) widgets[i].setAttribute('data-sitekey', tsKey());
     if (document.querySelector('script[data-turnstile]')) return;
     var s = document.createElement('script');
@@ -137,6 +139,12 @@
       formError(form, '');
 
       var fields = form.querySelectorAll('.sh-field');
+      // No spam-check key on this build: say so at once, before asking the
+      // visitor to correct anything.
+      if (form.querySelector('.cf-turnstile') && !tsKey()) {
+        formError(form, 'This form is not available right now. Please call or email us.');
+        return;
+      }
       for (var i = 0; i < fields.length; i++) setFieldError(fields[i], '');
       var errs = validate(form);
       if (errs.length) {

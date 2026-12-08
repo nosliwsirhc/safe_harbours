@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig, passthroughImageService, sessionDrivers } from 'astro/config';
+import { defineConfig, passthroughImageService } from 'astro/config';
 import cloudflare from '@astrojs/cloudflare';
 
 // Every route sets `prerender = false`: pages are rendered by the Worker on each
@@ -31,11 +31,8 @@ export default defineConfig({
   // them), so no build-time image transformation is needed.
   image: { service: passthroughImageService() },
   prefetch: { prefetchAll: true },
-  // We don't use Astro sessions. Without an explicit driver the Cloudflare
-  // adapter defaults to a KV-backed session and emits a SESSION KV binding
-  // that would need a provisioned namespace at deploy time. A memory driver
-  // keeps the build binding-free; nothing in the site ever reads a session.
-  // @ts-expect-error — `memory` exists at runtime (it's in sessionDrivers) but is
-  // omitted from Astro's sessionDrivers type. Self-clears if Astro fixes the type.
-  session: { driver: sessionDrivers.memory() },
+  // The site does not use Astro sessions. Turning them off keeps the Cloudflare
+  // adapter from adding a SESSION storage binding that would have to exist at
+  // deploy time, and leaves the session code out of the Worker.
+  session: false,
 });

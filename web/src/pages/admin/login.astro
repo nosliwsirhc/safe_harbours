@@ -1,7 +1,11 @@
 ---
 // The admin login. Self-contained (no public theme) — it's a tool page.
 export const prerender = false;
+import { accessConfigured } from '../../lib/admin';
+
 const failed = Astro.url.searchParams.get('e') === '1';
+// Once Cloudflare Access is set up the password is switched off, so offer no form.
+const viaAccess = accessConfigured();
 ---
 <!doctype html>
 <html lang="en-CA">
@@ -31,12 +35,20 @@ const failed = Astro.url.searchParams.get('e') === '1';
     </style>
   </head>
   <body>
-    <form method="POST" action="/api/admin/login">
-      <h1>Safe Harbours admin</h1>
-      {failed && <p class="err">Incorrect password. Try again.</p>}
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" autofocus required />
-      <button type="submit">Sign in</button>
-    </form>
+    {viaAccess ? (
+      <form action="/admin">
+        <h1>Safe Harbours admin</h1>
+        <p>You are not signed in. Sign-in is through your organisation account.</p>
+        <button type="submit">Try again</button>
+      </form>
+    ) : (
+      <form method="POST" action="/api/admin/login">
+        <h1>Safe Harbours admin</h1>
+        {failed && <p class="err">Incorrect password. Try again.</p>}
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" autofocus required />
+        <button type="submit">Sign in</button>
+      </form>
+    )}
   </body>
 </html>

@@ -6,11 +6,18 @@ export const prerender = false;
 
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
-import { listRedirects } from '../../../lib/redirects';
+import { listRedirectsStrict, type Redirect } from '../../../lib/redirects';
+import { notLoaded } from '../../../lib/admin-load-error';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
-const redirects = await listRedirects();
+let redirects: Redirect[];
+try {
+  redirects = await listRedirectsStrict();
+} catch (err) {
+  console.error('admin/redirects: list failed', err);
+  return notLoaded('The list of redirects');
+}
 ---
 <AdminLayout title="Redirects" active="redirects">
   <main class="wrap">

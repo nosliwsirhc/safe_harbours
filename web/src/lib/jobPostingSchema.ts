@@ -2,6 +2,7 @@
 // https://developers.google.com/search/docs/appearance/structured-data/job-posting
 import { site } from '../data/site';
 import type { JobPosting } from './jobs';
+import { orgUtcOffset } from './dates';
 
 const EMPLOYMENT_TYPE: Record<string, string> = {
   'Full-Time': 'FULL_TIME',
@@ -18,7 +19,8 @@ export function jobPostingJsonLd(job: JobPosting, canonicalUrl: string): Record<
     title: job.title,
     description: job.fullDescription ?? job.shortSummary ?? job.title,
     datePosted: job.publishedAt ?? job.openDate ?? undefined,
-    validThrough: `${job.closingDate}T23:59:59-05:00`,
+    // End of the closing day in Ontario; the offset follows the clocks (-05:00 winter, -04:00 summer).
+    validThrough: `${job.closingDate}T23:59:59${orgUtcOffset(job.closingDate)}`,
     employmentType: job.employmentType ? EMPLOYMENT_TYPE[job.employmentType] ?? 'OTHER' : undefined,
     url: canonicalUrl,
     directApply: false,

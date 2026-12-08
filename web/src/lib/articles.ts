@@ -1,8 +1,9 @@
 // Reads/writes resource articles from D1 (binding: DB). Same draft/published
 // model as lib/content.ts: one row per (slug, state). The public /resources
 // pages read 'published'; the admin writes/reads 'draft' and Publish copies
-// draft → published. Every read is wrapped so a page can never 500.
-import { env } from 'cloudflare:workers';
+// draft → published. The public pages' reads are wrapped so a page can never
+// 500; the `…Strict` reads, the writes and the delete report a failure.
+import { db, requireDb } from './db';
 
 export type State = 'draft' | 'published';
 
@@ -44,11 +45,6 @@ interface Row {
   index_order: number | null;
   featured: number;
   body: string;
-}
-
-function db(): D1Database | null {
-  const d = (env as unknown as { DB?: D1Database }).DB;
-  return d ?? null;
 }
 
 const COLS = 'slug, title, hero_image AS hero_image, thumbnail, excerpt, author, date, category, related, index_order, featured, body';
@@ -98,8 +94,7 @@ export async function listArticles(state: State = 'published'): Promise<Article[
 
 /** One article in one state, or null if there is none. A failed read is reported, not hidden. */
 export async function getArticleStrict(slug: string, state: State): Promise<Article | null> {
-  const d = db();
-  if (!d) throw new Error('articles: the database is not available');
+  const d = requireDb();
   const r = await d.prepare(`SELECT ${COLS} FROM articles WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
   return r ? toArticle(r) : null;
 }
@@ -123,34 +118,28 @@ export async function getArticleForView(slug: string, preview: boolean): Promise
   return getArticle(slug, 'published');
 }
 
-/** One entry per article for the admin list, newest first, with status flags. */
-export async function listAdminArticles(): Promise<AdminArticle[]> {
-  const d = db();
-  if (!d) return [];
-  try {
-    // 'published' before 'draft' so draft fields (the latest edit) win on display.
-    const { results } = await d
-      .prepare('SELECT slug, state, title, date, category FROM articles ORDER BY state DESC')
-      .all<{ slug: string; state: string; title: string; date: string; category: string }>();
-    const map = new Map<string, AdminArticle>();
-    for (const r of results) {
-      const cur: AdminArticle = map.get(r.slug) ?? { slug: r.slug, title: '', date: new Date(0), category: '', published: false, hasDraft: false };
-      if (r.state === 'published') cur.published = true;
-      if (r.state === 'draft') cur.hasDraft = true;
-      cur.title = r.title;
-      cur.date = new Date(r.date);
-      cur.category = r.category;
-      map.set(r.slug, cur);
-    }
-    return [...map.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
-  } catch {
-    return [];
+/** One entry per article for the admin, newest first, with status flags. Throws on a failed read. */
+export async function listAdminArticlesStrict(): Promise<AdminArticle[]> {
+  const d = requireDb();
+  // 'published' before 'draft' so draft fields (the latest edit) win on display.
+  const { results } = await d
+    .prepare('SELECT slug, state, title, date, category FROM articles ORDER BY state DESC')
+    .all<{ slug: string; state: string; title: string; date: string; category: string }>();
+  const map = new Map<string, AdminArticle>();
+  for (const r of results) {
+    const cur: AdminArticle = map.get(r.slug) ?? { slug: r.slug, title: '', date: new Date(0), category: '', published: false, hasDraft: false };
+    if (r.state === 'published') cur.published = true;
+    if (r.state === 'draft') cur.hasDraft = true;
+    cur.title = r.title;
+    cur.date = new Date(r.date);
+    cur.category = r.category;
+    map.set(r.slug, cur);
   }
+  return [...map.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 async function upsert(state: State, a: Article): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   await d
     .prepare(
       `INSERT INTO articles (slug, state, title, hero_image, thumbnail, excerpt, author, date, category, related, index_order, featured, body, updated_at)
@@ -192,21 +181,18 @@ export async function publishArticle(slug: string): Promise<boolean> {
   if (!draft) return false;
   await upsert('published', draft);
   if (draft.featured) {
-    const d = db();
-    if (d) await d.prepare("UPDATE articles SET featured = 0 WHERE slug != ? AND state = 'published'").bind(slug).run();
+    // Clear the flag on every other article's draft as well as its live copy.
+    // Left on a draft, it would take the Featured slot back the next time that
+    // article is published for any reason.
+    await requireDb().prepare('UPDATE articles SET featured = 0 WHERE slug != ? AND featured = 1').bind(slug).run();
   }
   return true;
 }
 
-/** Remove an article entirely (both states). */
+/** Remove an article entirely (both states). Throws if it could not be removed. */
 export async function deleteArticle(slug: string): Promise<void> {
-  const d = db();
-  if (!d) return;
-  try {
-    await d.prepare('DELETE FROM articles WHERE slug = ?').bind(slug).run();
-  } catch {
-    /* ignore */
-  }
+  const d = requireDb();
+  await d.prepare('DELETE FROM articles WHERE slug = ?').bind(slug).run();
 }
 
 /** True if the draft differs from the published version. */
@@ -230,8 +216,7 @@ export function slugify(s: string): string {
 
 /** A slug not yet used by any article (appends -2, -3, … on collision). */
 export async function uniqueSlug(base: string): Promise<string> {
-  const d = db();
-  if (!d) return base;
+  const d = requireDb();
   let slug = base;
   let n = 2;
   for (;;) {

@@ -1,9 +1,10 @@
 // Reads/writes DB-driven campaign / landing pages from D1 (binding: DB). Same
 // draft/published model as lib/articles.ts: one row per (slug, state). The public
 // catch-all route src/pages/[...slug].astro reads 'published'; the admin writes/
-// reads 'draft'; Publish copies draft → published. Every read is wrapped so a
-// page can never 500 — on any error it falls back to null/empty, like lib/jobs.ts.
-import { env } from 'cloudflare:workers';
+// reads 'draft'; Publish copies draft → published. The public pages' reads are
+// wrapped so a page can never 500 (null/empty on any error, like lib/jobs.ts);
+// the `…Strict` reads, the writes and the delete report a failure.
+import { db, requireDb } from './db';
 
 export type State = 'draft' | 'published';
 
@@ -41,11 +42,6 @@ interface Row {
   in_nav: number;
 }
 
-function db(): D1Database | null {
-  const d = (env as unknown as { DB?: D1Database }).DB;
-  return d ?? null;
-}
-
 const COLS = 'slug, title, description, blocks, noindex, in_nav';
 
 /** The page's sections from its stored JSON. Throws if that JSON is not a list of sections. */
@@ -75,8 +71,7 @@ function toPage(r: Row): Page {
 
 /** One page in one state, or null if there is none. A failed read is reported, not hidden. */
 export async function getPageStrict(slug: string, state: State): Promise<Page | null> {
-  const d = db();
-  if (!d) throw new Error('landing-pages: the database is not available');
+  const d = requireDb();
   const r = await d.prepare(`SELECT ${COLS} FROM pages WHERE slug = ? AND state = ?`).bind(slug, state).first<Row>();
   return r ? toPage(r) : null;
 }
@@ -103,6 +98,7 @@ interface CacheEntry {
   exp: number;
 }
 const PAGE_TTL_MS = 60_000;
+const LOOKUP_MAX = 2000;
 const lookupCache = new Map<string, CacheEntry>();
 
 /** Published page for the public catch-all, memoised per isolate (~60s, incl. misses). */
@@ -111,6 +107,9 @@ export async function getPublishedPageCached(slug: string): Promise<Page | null>
   const hit = lookupCache.get(slug);
   if (hit && hit.exp > now) return hit.page;
   const page = await getPage(slug, 'published');
+  // Every unknown address asked for lands here. Start over when the list gets
+  // long, so a crawler walking made-up addresses cannot grow it without limit.
+  if (lookupCache.size >= LOOKUP_MAX) lookupCache.clear();
   lookupCache.set(slug, { page, exp: now + PAGE_TTL_MS });
   return page;
 }
@@ -129,33 +128,44 @@ export async function getPageForView(slug: string, preview: boolean): Promise<Pa
   return getPage(slug, 'published');
 }
 
-/** One entry per page for the admin list, with status flags. */
-export async function listAdminPages(): Promise<AdminPage[]> {
+/** One entry per page for the admin list, with status flags. Throws on a failed read. */
+export async function listAdminPagesStrict(): Promise<AdminPage[]> {
+  const d = requireDb();
+  // 'published' before 'draft' so the draft's title and settings (the latest edit) show.
+  const { results } = await d
+    .prepare('SELECT slug, state, title, noindex, in_nav FROM pages ORDER BY state DESC')
+    .all<{ slug: string; state: string; title: string; noindex: number; in_nav: number }>();
+  const map = new Map<string, AdminPage>();
+  for (const r of results) {
+    const cur: AdminPage = map.get(r.slug) ?? { slug: r.slug, title: '', published: false, hasDraft: false, noindex: true, inNav: false };
+    if (r.state === 'published') cur.published = true;
+    if (r.state === 'draft') cur.hasDraft = true;
+    cur.title = r.title;
+    cur.noindex = r.noindex === 1;
+    cur.inNav = r.in_nav === 1;
+    map.set(r.slug, cur);
+  }
+  return [...map.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
+/**
+ * The live campaign pages that search engines may list, for the sitemap. Reads
+ * the published rows only: a draft's "hide from search" setting is not live
+ * until it is published. Empty on any error, so the sitemap never fails.
+ */
+export async function listIndexablePublishedSlugs(): Promise<string[]> {
   const d = db();
   if (!d) return [];
   try {
-    const { results } = await d
-      .prepare('SELECT slug, state, title, noindex, in_nav FROM pages ORDER BY state DESC')
-      .all<{ slug: string; state: string; title: string; noindex: number; in_nav: number }>();
-    const map = new Map<string, AdminPage>();
-    for (const r of results) {
-      const cur: AdminPage = map.get(r.slug) ?? { slug: r.slug, title: '', published: false, hasDraft: false, noindex: true, inNav: false };
-      if (r.state === 'published') cur.published = true;
-      if (r.state === 'draft') cur.hasDraft = true;
-      cur.title = r.title;
-      cur.noindex = r.noindex === 1;
-      cur.inNav = r.in_nav === 1;
-      map.set(r.slug, cur);
-    }
-    return [...map.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+    const { results } = await d.prepare("SELECT slug FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug").all<{ slug: string }>();
+    return results.map((r) => r.slug);
   } catch {
     return [];
   }
 }
 
 async function upsert(state: State, p: Page): Promise<void> {
-  const d = db();
-  if (!d) return;
+  const d = requireDb();
   await d
     .prepare(
       `INSERT INTO pages (slug, state, title, description, blocks, noindex, in_nav, updated_at)
@@ -183,16 +193,11 @@ export async function publishPage(slug: string): Promise<boolean> {
   return true;
 }
 
-/** Remove a page entirely (both states). */
+/** Remove a page entirely (both states). Throws if it could not be removed. */
 export async function deletePage(slug: string): Promise<void> {
-  const d = db();
-  if (!d) return;
-  try {
-    await d.prepare('DELETE FROM pages WHERE slug = ?').bind(slug).run();
-    invalidatePageCache(slug);
-  } catch {
-    /* ignore */
-  }
+  const d = requireDb();
+  await d.prepare('DELETE FROM pages WHERE slug = ?').bind(slug).run();
+  invalidatePageCache(slug);
 }
 
 /** True if the draft differs from the published version (there's something to publish). */
@@ -205,8 +210,7 @@ export async function hasUnpublishedChanges(slug: string): Promise<boolean> {
 
 /** A slug not yet used by any page (appends -2, -3, … on collision). */
 export async function uniquePageSlug(base: string): Promise<string> {
-  const d = db();
-  if (!d) return base;
+  const d = requireDb();
   let slug = base;
   let n = 2;
   for (;;) {
