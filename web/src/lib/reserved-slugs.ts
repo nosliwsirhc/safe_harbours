@@ -39,7 +39,7 @@ const RESERVED_PREFIXES = new Set([
   '_image',
   '_server-islands',
   '_actions',
-  'careers', // jobs-board dynamic route tree
+  'careers', // the careers page; addresses under it are kept for the planned job pages
   'resources', // articles dynamic route tree
 ]);
 

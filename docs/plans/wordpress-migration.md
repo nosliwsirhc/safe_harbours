@@ -1,0 +1,123 @@
+# Moving the site off WordPress
+
+Status: **plan agreed with the owner on 2026-12-08; work in progress.** The live
+site (www.safeharbours.ca) is still WordPress. This plan is how the site in this
+repository takes over everything WordPress does.
+
+## What the owner asked for
+
+Everything the WordPress site does today, done by the new site, with enquiries
+going into FileDrop instead of Zapier.
+
+## What WordPress has that this site lacked (8 December 2026)
+
+From a signed-in inventory of WordPress and a page-by-page comparison of the two
+public sites.
+
+- **Articles:** 26 on WordPress, 12 here. 14 are missing (all published July to
+  November 2026) and 2 shared ones were rewritten on WordPress. The agency keeps
+  publishing there.
+- **A job page with an application form** (five steps, résumé upload).
+- **Foster-parent enquiry:** three steps with four yes/no screening questions and
+  the city. Here: one step with the city, no screening questions.
+- **Stored form entries**, and a copy of contact and foster-parent entries sent to
+  Zapier.
+- **A newer article layout:** author and reading time under the title, a
+  "Contents" list.
+- **Tracking:** two Tag Manager containers, Analytics, Google Ads and a Trade
+  Desk pixel.
+- **Smaller things:** a feed of new articles, a designed "page not found" page,
+  14 pictures.
+
+Addresses: WordPress addresses end in a slash. The built site forwards them
+(`/our-story/` to `/our-story`), and old picture addresses to the new picture
+folder; both were checked on a built copy. Only the local test server
+(`astro dev`) answers them "not found".
+
+## The plan
+
+```mermaid
+flowchart LR
+  subgraph Content["1. Content: once, then again just before go-live"]
+    WP[(WordPress, live)] --> IMP[Import tool reads the public pages]
+    IMP --> DB[(This site's database, as drafts)]
+    DB --> ED[Owner or agency checks and publishes]
+  end
+  subgraph Forms["2. Forms: every day"]
+    V[Visitor] --> SC[Spam check]
+    SC --> EM[Email to the team]
+    SC --> FD[(FileDrop: signed copy, off until a key is set)]
+    SC --> NL[(Resend contact list: newsletter)]
+  end
+  subgraph Addresses["3. Old addresses"]
+    OLD[Old link or search result] --> FWD[Forwarded automatically, or by a short redirect list]
+  end
+  subgraph Golive["4. Go-live"]
+    D1[Turn deploys on] --> D2[Sign-in and keys] --> D3[Final import] --> D4[Point the domain] --> D5[WordPress kept as the way back]
+  end
+```
+
+The website keeps no copy of a form entry. An enquiry goes out by email, which
+stays as the safety net, and as a signed post to FileDrop.
+
+### FileDrop
+
+The hand-off rules are written down in FileDrop's own plan for website
+enquiries. Each website that posts to it gets its own key, and the key decides
+whose enquiry it is. The post stays off until FileDrop is built and the
+owner sets the key as a Worker secret. FileDrop, not this site, imports the old
+WordPress entries.
+
+## The owner's decisions
+
+All on 2026-12-08, in his words or as the option he chose.
+
+| Question | Decision |
+|---|---|
+| Where form enquiries go | "we should have a webhook in FileDrop so that we are able to ingest these foster parent inquiries". He added that the webhook must tell this site's enquiries apart from another site's. |
+| Job applications | "I want to have a whole section in FileDrop where we can have like a lightweight candidate thing. So we can mark down if we accept or reject them and if we are going to like interview them. So just something lightweight with some moderately built lifecycle stuff. Okay, and this should go on the HR part for the employee applicants and then potential foster candidates in the foster parents list." |
+| The SharePoint job board | "Oh yeah, we don't have the SharePoint job board anymore." Its code is removed: "Yes, remove the code". |
+| The careers page | "Hand-written pages now, Indeed later": job pages written in the editing console, each with the application form. Indeed has no official widget; its developer access is free but needs an approved partner application, which the owner may make. |
+| Foster-parent screening questions | "Accept, and pass the answers on". Nobody is turned away by the form; the answers go in the email and to FileDrop. |
+| Job application screening (diploma, experience) | "Accept, pass the answers on". |
+| Cookie notice | "Keep the notice: ask first". Tracking starts only after a visitor accepts. (WordPress shows no notice.) Note for step 6: Tag Manager itself loads before consent, with Google's consent mode set to "denied"; a tag that is not Google's (the Trade Desk pixel) must be set in Tag Manager to fire only on the site's `consent_granted` event. |
+| Deploys | "Leave deploys off for now". |
+
+Stated to the owner as what would be done unless he said otherwise, with no
+objection: bring over the newer article layout, a feed and a designed "page not
+found" page; keep WordPress's article categories; use the Instagram link from the
+live site; keep the Our Impact page and the extra privacy-policy section that
+only this site has; put the Google Ads and Trade Desk tags inside Tag Manager
+instead of adding settings for them (the pixel settings the site already has,
+for Meta, TikTok, LinkedIn and Google Ads, stay as they are, empty unless
+someone fills them in); add no database tables without asking him first.
+
+## Left out on purpose
+
+- **History of earlier versions and scheduled publishing.** WordPress has both;
+  the editing console has neither. Left out until someone misses them.
+- **A content security policy.** Its own piece of work.
+- **An Indeed widget.** Only if Indeed approves partner access.
+
+## Order of work
+
+One pull request each.
+
+1. Remove the SharePoint job code; record this plan. *(this pull request)*
+2. The redirect screen's input checks (issue #61).
+3. The content import.
+4. Forms: the screening questions, and the copy to FileDrop.
+5. Job pages and the application form. Waits on FileDrop's rules for a job
+   application and its résumé.
+6. Tracking settings, the article layout, the feed and the "page not found" page.
+7. The go-live checklist: deploys on, Cloudflare Access for editors, the
+   spam-check keys, the tag ids, the final import, the domain.
+
+## To do outside this repository
+
+- **Delete the deployed `jobs-sync` Worker in Cloudflare.** Removing its code here
+  does not stop the copy already deployed, which still runs on its timer.
+- The database may still hold the job board's `postings` and `sync_meta` tables.
+  Nothing on the site reads them, but the deployed `jobs-sync` Worker still
+  writes them on its timer: delete the Worker first. Dropping the tables needs
+  the owner's sign-off.

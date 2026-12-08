@@ -15,7 +15,6 @@ cutover.
 | Folder | What it is |
 |---|---|
 | [`web/`](./web) | The site: public pages rendered on demand from a database (Cloudflare D1), an editing console at `/admin`, and the contact and newsletter endpoints. |
-| [`jobs-sync/`](./jobs-sync) | A small separate Worker that copies job postings from SharePoint into the same database for the careers board. |
 | [`docs/`](./docs) | Guides and plans (below). |
 
 ## Documentation
@@ -43,8 +42,7 @@ without their content.
 
 ## Deploys
 
-A push to `main` that changes `web/` runs `.github/workflows/deploy.yml`, and one
-that changes `jobs-sync/` runs `deploy-jobs-sync.yml`. Each builds and runs
-`wrangler deploy`. **Deploys are
+A push to `main` that changes `web/` runs `.github/workflows/deploy.yml`, which
+builds and runs `wrangler deploy`. **Deploys are
 off as of December 2026:** the `CLOUDFLARE_API_TOKEN` secret in GitHub is no longer valid,
-so those runs fail at sign-in. Nothing reaches Cloudflare until it is replaced.
+so that run fails at sign-in. Nothing reaches Cloudflare until it is replaced.

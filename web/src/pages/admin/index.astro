@@ -9,10 +9,11 @@ import { EDITABLE_PAGES } from '../../lib/pages';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
-// Pages managed by other systems (shown greyed so the list feels complete):
-// Careers comes from the jobs board, Resources from the articles collection.
+// Pages that cannot be edited here yet (shown greyed so the list feels complete).
+// Careers is fixed text in code until job pages are added to this console
+// (docs/plans/wordpress-migration.md).
 const MANAGED_ELSEWHERE = [
-  { name: 'Careers', where: 'Managed from the jobs board.' },
+  { name: 'Careers', where: 'Fixed text for now. Job pages are coming.' },
 ];
 ---
 <AdminLayout title="Pages" active="pages">
@@ -50,7 +51,7 @@ const MANAGED_ELSEWHERE = [
       </li>
     </ul>
 
-    <h2 class="grouphead">Managed elsewhere</h2>
+    <h2 class="grouphead">Not editable here yet</h2>
     <ul class="pages" role="list">
       {MANAGED_ELSEWHERE.map((p) => (
         <li>

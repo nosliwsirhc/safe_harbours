@@ -1,6 +1,5 @@
-// Reads/writes the editable site content from D1 (binding: DB — the same
-// database the careers board uses). The public pages' reads are wrapped so a
-// page can never 500 (empty on any error, like lib/jobs.ts); the `…Strict`
+// Reads/writes the editable site content from D1 (binding: DB). The public
+// pages' reads are wrapped so a page can never 500 (empty on any error); the `…Strict`
 // reads and the writes report a failure.
 //
 // DRAFT vs PUBLISHED: every row has a `state`. The public site reads 'published';
