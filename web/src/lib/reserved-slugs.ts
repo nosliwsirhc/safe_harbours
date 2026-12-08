@@ -20,9 +20,11 @@ export function normalizeSlug(slug: string): string {
 }
 const norm = normalizeSlug;
 
-// First-path-segment prefixes that belong to the app, assets, or system routes.
-// A slug under any of these is reserved no matter how deep it goes.
-const RESERVED_PREFIXES = new Set([
+// The addresses the site itself owns. Shared with the redirect screen
+// (lib/redirect-target.ts), which must not let an editor take these over either.
+
+/** First path segments that belong to the app, its files or the platform: everything under them is the site's own. */
+export const SYSTEM_PREFIXES: ReadonlySet<string> = new Set([
   'admin',
   'api',
   'media',
@@ -39,30 +41,43 @@ const RESERVED_PREFIXES = new Set([
   '_image',
   '_server-islands',
   '_actions',
-  'careers', // jobs-board dynamic route tree
-  'resources', // articles dynamic route tree
 ]);
 
-// Exact paths that already resolve to something: the special files at the root,
-// the redirect-rule sources in public/_redirects, and every fixed page path.
-const RESERVED_EXACT = new Set<string>([
-  '',
-  'index',
+/** Files at the root of the site, served before the site's code runs (and the sitemap, which the code serves). */
+export const ROOT_FILES: ReadonlySet<string> = new Set([
   'index.html',
   'robots.txt',
   'sitemap.xml',
   'sitemap-index.xml',
   'site.webmanifest',
+  'llms.txt',
   'favicon.ico',
+  'favicon.svg',
   'favicon-16x16.png',
   'favicon-32x32.png',
   'apple-touch-icon.png',
-  // public/_redirects "from" paths (keep in sync with that file).
-  'home',
-  'contact',
-  'complaints',
-  'blog',
-  'thank-you',
+  'android-chrome-192x192.png',
+  'android-chrome-512x512.png',
+  'safari-pinned-tab.svg',
+]);
+
+/** The old addresses public/_redirects sends on, before the site's code runs (keep in sync with that file). */
+export const STATIC_REDIRECT_SOURCES: ReadonlySet<string> = new Set(['home', 'contact', 'complaints', 'blog', 'thank-you']);
+
+// A campaign slug under any of these is reserved no matter how deep it goes.
+const RESERVED_PREFIXES = new Set([
+  ...SYSTEM_PREFIXES,
+  'careers', // the careers page; addresses under it are kept for the planned job pages
+  'resources', // articles dynamic route tree
+]);
+
+// Exact paths that already resolve to something: the root files, the fixed
+// redirects, and every fixed page path.
+const RESERVED_EXACT = new Set<string>([
+  '',
+  'index',
+  ...ROOT_FILES,
+  ...STATIC_REDIRECT_SOURCES,
   // Static routes that aren't in the editable registry.
   'resources',
   'careers',

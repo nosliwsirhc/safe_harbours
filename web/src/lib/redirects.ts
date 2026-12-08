@@ -83,12 +83,14 @@ export async function saveRedirect(from: string, to: string, status: number): Pr
 /**
  * Remove a redirect by its source, given exactly as stored (the admin list sends
  * back what it was given). Nothing is tidied first, so a row saved in an odd
- * form by an older version can still be removed. Throws if it could not be removed.
+ * form by an older version can still be removed. Returns whether a row was
+ * removed; throws on a database error.
  */
-export async function deleteRedirect(from: string): Promise<void> {
+export async function deleteRedirect(from: string): Promise<boolean> {
   const d = requireDb();
-  await d.prepare('DELETE FROM redirects WHERE from_path = ?').bind(from).run();
+  const result = await d.prepare('DELETE FROM redirects WHERE from_path = ?').bind(from).run();
   invalidateRedirectCache();
+  return result.meta.changes > 0;
 }
 
 /** Would adding `from → to` create a redirect loop, given the redirects already stored? Throws on a failed read. */

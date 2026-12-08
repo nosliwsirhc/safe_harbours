@@ -46,7 +46,9 @@ export const DELETE: APIRoute = async ({ request }) => {
   if (from === '') return json({ ok: false, error: 'from required' }, 400);
 
   try {
-    await deleteRedirect(from);
+    if (!(await deleteRedirect(from))) {
+      return json({ ok: false, error: 'That redirect was not found. Reload the page to see the current list.' }, 404);
+    }
   } catch (err) {
     console.error('admin/redirects: delete failed', err);
     return json({ ok: false, error: 'Could not delete the redirect. Please try again.' }, 500);

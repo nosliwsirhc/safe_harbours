@@ -15,6 +15,7 @@
 //
 // We deliberately do NOT reuse lib/sanitize.sanitizeUrl for targets: it allows
 // any http(s) host (it is for <a href> link fields, where outside links are fine).
+import { ROOT_FILES, STATIC_REDIRECT_SOURCES, SYSTEM_PREFIXES } from './reserved-slugs';
 
 /** One path segment: ASCII letters, digits, and - _ . ~ (the characters a URL never encodes). */
 const SEGMENT = '[A-Za-z0-9._~-]+';
@@ -26,23 +27,6 @@ const QUERY_OR_HASH = /^[?#][\x21-\x7E]*$/;
 const DOT_SEGMENT = /(?:^|\/)\.{1,2}(?:\/|$)/;
 
 const MAX_LENGTH = 2048;
-
-// First-path-segment prefixes a redirect must NOT capture — redirecting these
-// would break the app or its assets (and could lock an editor out of /admin).
-// Compared without regard to capitals.
-const PROTECTED_FROM_PREFIXES = new Set([
-  'admin',
-  'api',
-  'media',
-  'assets',
-  'wp',
-  'wp-content',
-  'wp-includes',
-  'wp-json',
-  'cdn-cgi',
-  '_astro',
-  '_image',
-]);
 
 /**
  * A REQUEST's path in the form sources are stored in: no trailing slash. (An
@@ -77,14 +61,20 @@ export function targetPath(to: string): string {
 
 /**
  * The `Location` header for a stored target, or null if it must not be followed.
- * A target saved under the rule below is already a plain path on this site. This
- * is for a row saved before the rule: it is %-encoded so the header is valid,
- * and it is dropped if it would lead to another site.
+ * Mostly for rows saved before the rule below: the value is %-encoded so the
+ * header is valid, and it is refused if it would leave the site. That includes a
+ * path that only LOOKS local: `/.//evil.example/x` resolves on this site to the
+ * path `//evil.example/x`, which a browser reads as another host.
  */
 export function locationFor(to: string, origin: string): string | null {
+  if (to.trim() === '') return null;
   try {
-    const dest = new URL(to, origin);
-    return dest.origin === new URL(origin).origin ? dest.pathname + dest.search + dest.hash : null;
+    const base = new URL(origin);
+    if (base.protocol !== 'https:' && base.protocol !== 'http:') return null;
+    const dest = new URL(to, base);
+    if (dest.origin !== base.origin) return null;
+    if (dest.pathname.startsWith('//')) return null; // a browser would read this as another host
+    return dest.pathname + dest.search + dest.hash;
   } catch {
     return null;
   }
@@ -94,11 +84,12 @@ export type RedirectInput = { ok: true; from: string; to: string } | { ok: false
 
 const refuse = (error: string): RedirectInput => ({ ok: false, error });
 
-const ALLOWED = 'Use only letters, numbers, dashes, underscores and dots between single slashes, with no spaces or “%” codes';
+const allowed = (which: 'old' | 'new', example: string) =>
+  `The ${which} address may use only plain letters (A to Z, no accents), numbers, dashes, underscores and dots between single slashes, with no spaces or “%” codes (for example ${example}).`;
 
-/** Drop ONE trailing slash from a path longer than "/" (/old-page/ and /old-page are the same address). */
+/** Drop ONE trailing slash (/old-page/ and /old-page are the same address). "//" is left as it is, to be refused. */
 function withoutTrailingSlash(path: string): string {
-  return path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
+  return path.length > 1 && path.endsWith('/') && !path.endsWith('//') ? path.slice(0, -1) : path;
 }
 
 /**
@@ -122,10 +113,14 @@ export function readRedirectInput(rawFrom: unknown, rawTo: unknown): RedirectInp
   if (/[?#]/.test(typedFrom)) return refuse('The old address can’t include “?” or “#”. Enter the path only (for example /old-page).');
   const from = withoutTrailingSlash(typedFrom);
   if (from === '/') return refuse('The home page can’t be redirected from here.');
-  if (!PATH.test(from)) return refuse(`${ALLOWED} (for example /old-page).`);
+  if (!PATH.test(from)) return refuse(allowed('old', '/old-page'));
   if (DOT_SEGMENT.test(from)) return refuse('The old address can’t contain a “.” or “..” part.');
-  if (PROTECTED_FROM_PREFIXES.has(from.slice(1).split('/')[0].toLowerCase())) {
+  const lower = from.slice(1).toLowerCase();
+  if (SYSTEM_PREFIXES.has(lower.split('/')[0].replace(/\.html$/, '')) || ROOT_FILES.has(lower)) {
     return refuse('That address belongs to the site itself (its admin, files or pictures) and can’t be redirected.');
+  }
+  if (STATIC_REDIRECT_SOURCES.has(lower)) {
+    return refuse('That old address is already redirected by the site itself and can’t be changed here.');
   }
 
   // ---- the new address (target)
@@ -133,13 +128,16 @@ export function readRedirectInput(rawFrom: unknown, rawTo: unknown): RedirectInp
   if (typedTo === '') return refuse('Enter the new address, starting with “/” (for example /new-page).');
   if (typedTo.length > MAX_LENGTH) return refuse('The new address is too long.');
   if (!typedTo.startsWith('/')) {
-    return refuse('The new address must be a page on this site, starting with “/” (for example /new-page). Links to other sites aren’t allowed here.');
+    return refuse('The new address must be a page on this site, typed as a path starting with “/” (for example /new-page), without the site name or “https://”. Links to other sites aren’t allowed here.');
   }
   const cut = typedTo.search(/[?#]/);
   const toPath = withoutTrailingSlash(cut === -1 ? typedTo : typedTo.slice(0, cut));
   const toRest = cut === -1 ? '' : typedTo.slice(cut);
-  if (toPath !== '/' && !PATH.test(toPath)) return refuse(`${ALLOWED} (for example /new-page).`);
+  if (toPath !== '/' && !PATH.test(toPath)) return refuse(allowed('new', '/new-page'));
   if (DOT_SEGMENT.test(toPath)) return refuse('The new address can’t contain a “.” or “..” part.');
+  if (STATIC_REDIRECT_SOURCES.has(toPath.slice(1).toLowerCase())) {
+    return refuse('The new address is an old address the site already redirects. Point it at the page itself (for example /resources, not /blog).');
+  }
   if (toRest !== '' && !QUERY_OR_HASH.test(toRest)) {
     return refuse('After “?” or “#”, the new address may hold only plain letters, numbers and symbols, with no spaces.');
   }
@@ -152,16 +150,18 @@ export function readRedirectInput(rawFrom: unknown, rawTo: unknown): RedirectInp
  * from `to` through the existing redirects plus the proposed one; a hop back to
  * `from`, or a loop elsewhere in the chain, means yes.
  *
- * Addresses are compared as stored. For everything `readRedirectInput` accepts
- * that is exact: one address, one spelling. (A row saved before this rule could
- * be spelled another way; such rows are listed for clean-up at release.)
+ * Addresses are compared as stored, after dropping a trailing slash as the lookup
+ * does. For everything `readRedirectInput` accepts that is exact: one address,
+ * one spelling. (A row saved before this rule could be spelled another way; the
+ * go-live checklist in docs/plans/wordpress-migration.md has such rows re-entered.)
  */
 export function createsRedirectCycle(existing: { from: string; to: string }[], from: string, to: string): boolean {
+  const hop = (target: string) => normalizePath(targetPath(target));
   const graph = new Map<string, string>();
-  for (const r of existing) graph.set(r.from, targetPath(r.to));
-  graph.set(from, targetPath(to)); // apply the proposed redirect
+  for (const r of existing) graph.set(r.from, hop(r.to));
+  graph.set(from, hop(to)); // apply the proposed redirect
 
-  let cur = targetPath(to);
+  let cur = hop(to);
   const seen = new Set<string>([from]);
   for (let i = 0; i <= graph.size; i++) {
     if (cur === from) return true; // chain leads back to the source

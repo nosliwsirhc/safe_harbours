@@ -60,9 +60,28 @@ describe('what an editor may enter for a redirect', () => {
     for (const from of ['/admin', '/admin/settings', '/Admin/settings', '/API/contact', '/api', '/media/x.jpg', '/Media/x.jpg', '/assets/a.css', '/wp-content/uploads/x.jpg', '/_astro/x.js', '/cdn-cgi/x']) {
       expect(refused(from), from).toBe(true);
     }
+    // The same, spelled as a page (.html), and the files at the root of the site.
+    for (const from of ['/admin.html', '/robots.txt', '/sitemap.xml', '/favicon.svg', '/llms.txt', '/index.html', '/images/og-default.jpg', '/fonts/x.woff2']) {
+      expect(refused(from), from).toBe(true);
+    }
     // An address that only starts like one of them is a normal page.
     expect(read('/administrator', '/our-story').ok).toBe(true);
     expect(read('/media-kit', '/our-story').ok).toBe(true);
+  });
+
+  it('refuses the old addresses the site already redirects, as a source and as a target', () => {
+    // public/_redirects answers these before the site's code runs: as a source the
+    // redirect would never fire; as a target it can loop with the fixed redirect.
+    for (const from of ['/blog', '/contact', '/Contact', '/complaints', '/thank-you', '/home']) expect(refused(from, '/our-story'), from).toBe(true);
+    for (const to of ['/blog', '/contact', '/thank-you']) expect(refused('/old', to), to).toBe(true);
+    // The pages they lead to are fine on both sides.
+    expect(read('/old', '/resources').ok).toBe(true);
+    expect(read('/contact-us-old', '/contact-us').ok).toBe(true);
+  });
+
+  it('refuses a target of two slashes instead of quietly making it the home page', () => {
+    for (const to of ['//', '//?x=1', '//#top']) expect(refused('/old', to), to).toBe(true);
+    expect(refused('//', '/new')).toBe(true);
   });
 
   it('refuses anything that is not text, and over-long entries', () => {
@@ -83,7 +102,10 @@ describe('what an editor may enter for a redirect', () => {
     expect(why('/old?id=5')).toMatch(/\u201c\?\u201d or \u201c#\u201d/);
     expect(why('/')).toMatch(/home page/);
     expect(why('/admin/x')).toMatch(/belongs to the site/);
-    expect(why('/old page')).toMatch(/no spaces/);
+    expect(why('/old page')).toMatch(/old address .*no spaces/);
+    expect(why('/old', '/new page')).toMatch(/new address .*no spaces/);
+    expect(why('/blog')).toMatch(/already redirected/);
+    expect(why('/old', 'https://www.example.org/new')).toMatch(/without the site name/);
     expect(why('/old', 'https://example.org')).toMatch(/other sites/);
   });
 
@@ -120,6 +142,12 @@ describe('refusing a redirect that would loop', () => {
     expect(createsRedirectCycle([{ from: '/b', to: '/a' }], '/a', '/b')).toBe(true);
   });
 
+  it('sees a loop through an older row whose target ends in a slash', () => {
+    // Saved before the rule, as typed: the lookup drops the slash, so /b/ is /b.
+    expect(createsRedirectCycle([{ from: '/a', to: '/b/' }], '/b', '/a')).toBe(true);
+    expect(createsRedirectCycle([{ from: '/a', to: '/b/?x=1' }], '/b', '/a')).toBe(true);
+  });
+
   it('lets an existing redirect be changed to break a loop', () => {
     expect(createsRedirectCycle(existing, '/b', '/elsewhere')).toBe(false);
   });
@@ -152,6 +180,19 @@ describe('the Location header for a stored target', () => {
     expect(locationFor('//evil.example/x', origin)).toBeNull();
     expect(locationFor('https://evil.example/x', origin)).toBeNull();
     expect(locationFor('/\\evil.example', origin)).toBeNull();
+  });
+
+  it('never follows a path that only looks local but resolves to two slashes', () => {
+    // Each resolves on this site to the path //evil.example/x, which a browser reads as another host.
+    for (const to of ['/.//evil.example/x', '/..//evil.example/x', '/a/..//evil.example/x', '/%2e//evil.example/x', '/./\\evil.example/x', `${origin}//evil.example/x`, `${origin}///evil.example/x`]) {
+      expect(locationFor(to, origin), to).toBeNull();
+    }
+  });
+
+  it('follows nothing for an empty target or an origin that is not a web address', () => {
+    expect(locationFor('', origin)).toBeNull();
+    expect(locationFor('   ', origin)).toBeNull();
+    expect(locationFor('/x', 'null')).toBeNull();
   });
 });
 
