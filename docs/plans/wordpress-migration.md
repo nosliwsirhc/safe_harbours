@@ -19,7 +19,7 @@ public sites.
   publishing there.
 - **A job page with an application form** (five steps, résumé upload).
 - **Foster-parent enquiry:** three steps with four yes/no screening questions and
-  the city. Here: one step, no screening.
+  the city. Here: one step with the city, no screening questions.
 - **Stored form entries**, and a copy of contact and foster-parent entries sent to
   Zapier.
 - **A newer article layout:** author and reading time under the title, a
@@ -80,7 +80,7 @@ All on 2026-12-08, in his words or as the option he chose.
 | The careers page | "Hand-written pages now, Indeed later": job pages written in the editing console, each with the application form. Indeed has no official widget; its developer access is free but needs an approved partner application, which the owner may make. |
 | Foster-parent screening questions | "Accept, and pass the answers on". Nobody is turned away by the form; the answers go in the email and to FileDrop. |
 | Job application screening (diploma, experience) | "Accept, pass the answers on". |
-| Cookie notice | "Keep the notice: ask first". Tracking starts only after a visitor accepts. (WordPress shows no notice.) |
+| Cookie notice | "Keep the notice: ask first". Tracking starts only after a visitor accepts. (WordPress shows no notice.) Note for step 6: Tag Manager itself loads before consent, with Google's consent mode set to "denied"; a tag that is not Google's (the Trade Desk pixel) must be set in Tag Manager to fire only on the site's `consent_granted` event. |
 | Deploys | "Leave deploys off for now". |
 
 Stated to the owner as what would be done unless he said otherwise, with no
@@ -118,4 +118,6 @@ One pull request each.
 - **Delete the deployed `jobs-sync` Worker in Cloudflare.** Removing its code here
   does not stop the copy already deployed, which still runs on its timer.
 - The database may still hold the job board's `postings` and `sync_meta` tables.
-  Nothing reads them. Dropping them needs the owner's sign-off.
+  Nothing on the site reads them, but the deployed `jobs-sync` Worker still
+  writes them on its timer: delete the Worker first. Dropping the tables needs
+  the owner's sign-off.

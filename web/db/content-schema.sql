@@ -1,6 +1,6 @@
--- Storage for the editable content (binding: DB). The public site READS these
--- tables on each render; only the /admin routes WRITE them: a small key/value
--- table + one indexed content table.
+-- Storage for the editable content (binding: DB): settings, the fixed pages'
+-- sections, articles, campaign pages and redirects. The public site READS these
+-- tables on each render; only the /admin routes WRITE them.
 
 -- Site-wide key/value settings (Google tag ids, etc.). Edited in /admin.
 CREATE TABLE IF NOT EXISTS settings (

@@ -42,7 +42,7 @@ if (canReorder) {
   openBefore = openings.slice(0, wi);
   openAfter = openings.slice(wi + WIDGET.length);
 } else {
-  // Safe fallback: original order, board swapped in at the widget, no <WhyWork/>.
+  // Safe fallback: original order, openings block swapped in at the widget, no <WhyWork/>.
   openBefore = widgetAt === -1 ? blob : blob.slice(0, widgetAt);
   openAfter = widgetAt === -1 ? '' : blob.slice(widgetAt + WIDGET.length);
 }
