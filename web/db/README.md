@@ -70,11 +70,48 @@ The script has no default: it stops unless you pass `--local` or `--remote`.
 | `seed-contact.sql`   | Contact Us                           |
 | `seed-thank-you.sql` | Thank You (fostering)                |
 | `seed-textpages.sql` | Privacy Policy + Terms & Conditions  |
-| `seed-articles.sql`  | All resource articles                |
+| `seed-articles.sql`  | The 12 resource articles captured in June 2026 (the import below brings the rest) |
+
+## Bringing the articles over from WordPress
+
+`web/import/wordpress.ts` reads the live WordPress site's public interface (no
+sign-in) and writes every resource article as a **draft**:
+
+```bash
+cd web
+node import/wordpress.ts --out ../import-articles.sql     # fetches; downloads new pictures
+npx wrangler d1 execute safeharbours-jobs --local --file=../import-articles.sql
+```
+
+- **Drafts only.** The published copy of an article changes when someone presses
+  Publish in `/admin/articles`.
+- **It replaces every article's draft, including changes made to that draft in
+  the editing console.** Until go-live, WordPress is where articles are written:
+  make changes in the console only after the last import.
+- **What comes from WordPress:** title, text, date, picture, card summary (its
+  first 20 words, as the site's own are), category, and the order on
+  `/resources` (newest first; the newest is featured, as on the live site). The
+  text goes through the editor's own cleaner (`sanitizeRich`) as the last step,
+  so pasted styling is dropped and only what the editor allows is kept. Links to
+  the WordPress site become links here; an article linked at the site's root
+  moves to `/resources/<slug>`.
+- **What is kept from here:** the related articles an editor already chose. An
+  article with none gets the three newest others.
+- **Pictures:** each article's picture is downloaded into
+  `public/assets/uploads/<year>/<month>/` if it is not there yet, and must be
+  committed. Pictures inside an article's text are not imported (the editor has
+  no place for them); the import says so if it meets one.
+- The import prints a warning for anything it reshaped or left out (a top
+  heading, a call-out box, a wrapper, a picture, an address it can't serve). Read
+  them.
+
+Running it again downloads only new pictures and replaces the drafts (see
+above). Run it once more just before go-live to pick up what was published since.
+Pointing it at the deployed database (`--remote`) needs the owner's word.
 
 ## Going live
 
 Not yet. The seed files hold a copy captured in June 2026, and the WordPress
-site has moved on since (more articles, edited pages). Do not seed a database
-that will serve visitors from this capture; the content is to be re-imported
-from WordPress as part of the cutover plan, on the owner's word.
+site has moved on since. Do not seed a database that will serve visitors from
+this capture: bring the articles over with the import above, and the pages'
+small wording changes by hand in the editing console.

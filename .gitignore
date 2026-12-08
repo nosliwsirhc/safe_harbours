@@ -51,3 +51,6 @@ web/_drafts/
 web/_mirror/*.html
 !web/_mirror/*.main.html
 web/_mirror/raw.json
+
+# The article import's output (web/import/wordpress.ts): applied to a database, never committed.
+import-articles.sql
