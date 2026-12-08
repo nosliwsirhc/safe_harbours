@@ -229,6 +229,24 @@ a.button-secondary {
 .sh-form .sh-form-row > .sh-field { flex: 1 1 200px; }
 .sh-form .sh-form-disclaimer { font-size: 0.8rem; opacity: 0.85; margin: 4px 0 14px; }
 
+/* Yes/no screening questions (the foster-parent form). */
+.sh-form .sh-screening-intro { margin: 4px 0 12px; font-size: 0.95rem; color: #394254; text-align: left; }
+
+/* The theme's form styles zero a fieldset's margin; keep the usual gap between questions. */
+.sh-form fieldset.sh-field.sh-choice { border: 0; padding: 0; min-width: 0; margin: 0 0 16px; }
+
+.sh-form .sh-choice > legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-family: 'Source Sans 3', sans-serif;
+  font-weight: 600;
+  font-size: 0.95rem;
+  color: #394254;
+}
+.sh-form .sh-choice > label { display: inline-flex; align-items: center; gap: 6px; margin-right: 20px; font-size: 1rem; color: #394254; cursor: pointer; }
+.sh-form .sh-choice input[type='radio'] { width: 18px; height: 18px; margin: 0; accent-color: #f78f8c; }
+.sh-form .sh-field--err.sh-choice > legend { color: #c0392b; }
+
 /* visually-hidden honeypot */
 .sh-form .sh-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }
 

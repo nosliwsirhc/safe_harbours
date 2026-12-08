@@ -109,9 +109,8 @@ Four forms share one client script and the same contract:
 | Newsletter (footer, every page) | `SiteFooter.astro` | `/api/subscribe` |
 | Resources sign-up | `ResourcesIndex.astro` | `/api/subscribe` |
 
-The live WordPress site has more than this (screening questions on the
-foster-parent enquiry, a job application with a résumé upload, a hand-off of
-each enquiry to another system). Those are part of the migration still to do.
+The live WordPress site also has a job application with a résumé upload. That
+is part of the migration still to do (`../docs/plans/wordpress-migration.md`).
 
 ### Client side — `public/assets/forms.js`
 Loaded by `ThemeLayout` on every page. It's **generic** (no per-form config):
@@ -145,9 +144,17 @@ Both are `prerender = false` (run on the Worker), read env via
    (10-digit NANP).
 4. **Act:**
    - **Contact:** render a branded HTML email (`src/lib/email.ts` `renderEmail()`)
-     and `POST https://api.resend.com/emails` to `CONTACT_TO`
+     and send it through Resend (`src/lib/resend.ts`) to `CONTACT_TO`
      (default `info@safeharbours.ca`), `reply_to` the sender, subject prefixed
-     with the inquiry category.
+     with the inquiry category. The foster-parent form's city and its four
+     screening answers are in the email. **At the same time, whether or not the
+     email goes,** a signed copy goes to FileDrop in the background (`src/lib/filedrop.ts`,
+     the format in `src/lib/enquiry.ts`): `enquiry.foster_parent` for the
+     foster-parent form, `enquiry.contact` for the others. It is off until
+     `FILEDROP_ENQUIRY_KEY` is set. FileDrop's 5xx answers and network failures
+     are retried with the same id (it files each id once); if FileDrop never
+     takes it, an alert with the enquiry goes to `ALERT_TO` (or `CONTACT_TO`).
+     A screening answer of "yes" turns nobody away (owner, 2026-12-08).
    - **Subscribe:** `POST https://api.resend.com/contacts` to add the subscriber
      to the account's Resend Contacts (upsert by email; records a `source`
      property — "Newsletter (footer)" vs "Resources sign-up"). **If that fails**,
@@ -165,7 +172,10 @@ automated browsers by design — test form submission as a real human, not headl
 ### Secrets/vars the forms need
 - **Worker secrets:** `RESEND_TOKEN` (the endpoints also accept it under the name
   `RESEND_API_KEY`), `TURNSTILE_SECRET_KEY`, optional
-  `CONTACT_TO` / `CONTACT_FROM`.
+  `CONTACT_TO` / `CONTACT_FROM`. For the copy to FileDrop: `FILEDROP_URL`
+  (FileDrop's address, no path) and `FILEDROP_ENQUIRY_KEY` (the `whsec_…` key
+  FileDrop gives this website; it alone tells FileDrop whose enquiry it is),
+  optional `ALERT_TO`.
 - **Build-time value** (a GitHub Actions secret): `PUBLIC_TURNSTILE_SITE_KEY`.
 - In `npm run dev` with no secrets, endpoints return `{ ok: true, dev: true }`
   without sending, and Turnstile uses Cloudflare's always-pass test pair.
@@ -285,8 +295,10 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 - **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit),
   `CLOUDFLARE_ACCOUNT_ID`, `PUBLIC_TURNSTILE_SITE_KEY`.
 - **Worker secrets** (`npx wrangler secret put …`): `RESEND_TOKEN`,
-  `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the editing
-  console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
+  `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the copy of
+  each enquiry to FileDrop `FILEDROP_URL` and `FILEDROP_ENQUIRY_KEY` (set both, or
+  neither: a key without an address sends an alert on every enquiry), optional
+  `ALERT_TO`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
   and `CF_ZONE_ID` for a global cache purge on publish. Leave `ADMIN_TOKEN` unset
   in production: it is the local sign-in password. (It is refused once both
   Access settings are present, but a Worker with the password and without Access

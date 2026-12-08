@@ -45,7 +45,7 @@ export function renderEmail(m: EmailModel): string {
   const pillBg = m.tagAccent === 'coral' ? CORAL : GOLD;
 
   const labelCell = (t: string) =>
-    `<td width="74" valign="top" style="padding:14px 0 0;font-family:${BODY};font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#9aa3b2;line-height:1.6;">${t}</td>`;
+    `<td width="74" valign="top" style="padding:14px 16px 0 0;font-family:${BODY};font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#9aa3b2;line-height:1.6;">${t}</td>`;
 
   const contactRows =
     (m.email

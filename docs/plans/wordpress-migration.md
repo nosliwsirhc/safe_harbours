@@ -106,8 +106,9 @@ One pull request each.
 1. Remove the SharePoint job code; record this plan. *(#62, merged)*
 2. The redirect screen's input checks (issue #61). *(#63, merged)*
 3. The article import (`web/import/`, see `web/db/README.md`). The pages'
-   small wording differences are made by hand in the editing console.
-4. Forms: the screening questions, and the copy to FileDrop.
+   small wording differences are made by hand in the editing console. *(#64, merged)*
+4. Forms: the screening questions, and the copy to FileDrop (off until the
+   owner sets FileDrop's key on the Worker).
 5. Job pages and the application form. Waits on FileDrop's rules for a job
    application and its résumé.
 6. Tracking settings, the article layout, the feed and the "page not found" page.
