@@ -104,14 +104,16 @@ someone fills them in); add no database tables without asking him first.
 One pull request each.
 
 1. Remove the SharePoint job code; record this plan. *(this pull request)*
-2. The redirect screen's input checks (issue #61).
+2. The redirect screen's input checks (issue #61, #63).
 3. The content import.
 4. Forms: the screening questions, and the copy to FileDrop.
 5. Job pages and the application form. Waits on FileDrop's rules for a job
    application and its résumé.
 6. Tracking settings, the article layout, the feed and the "page not found" page.
 7. The go-live checklist: deploys on, Cloudflare Access for editors, the
-   spam-check keys, the tag ids, the final import, the domain.
+   spam-check keys, the tag ids, the final import, the domain. Also: list the
+   deployed `redirects` table and re-enter any redirect saved before the strict
+   rule of #63 (the redirect screen now refuses what such a row may hold).
 
 ## To do outside this repository
 

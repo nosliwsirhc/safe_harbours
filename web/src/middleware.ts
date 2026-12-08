@@ -2,6 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { publicCacheKey } from './lib/cache-key';
 import { lookupRedirect } from './lib/redirects';
+import { locationFor } from './lib/redirect-target';
 import { isAuthed } from './lib/admin';
 import { adminGateFor, carriesSignIn } from './lib/admin-gate';
 
@@ -62,10 +63,13 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   // redirect takes effect within the cache window, not "never" for prior visitors.
   if (request.method === 'GET' || request.method === 'HEAD') {
     const hit = await lookupRedirect(url.pathname);
-    if (hit) {
+    // A target that could not be followed safely (it would leave the site) is
+    // skipped, and the request is handled as if there were no redirect.
+    const location = hit ? locationFor(hit.to, url.origin) : null;
+    if (hit && location) {
       return new Response(null, {
         status: hit.status,
-        headers: { Location: hit.to, 'Cache-Control': 'no-store' },
+        headers: { Location: location, 'Cache-Control': 'no-store' },
       });
     }
   }

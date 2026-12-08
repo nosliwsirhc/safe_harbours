@@ -1,36 +1,27 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../lib/admin';
 import { saveRedirect, deleteRedirect, wouldCreateCycle } from '../../../lib/redirects';
-import { isRedirectableFrom, isSameOriginTarget, normalizePath } from '../../../lib/redirect-target';
-import { json } from '../../../lib/json-response';
+import { readRedirectInput } from '../../../lib/redirect-target';
+import { json, readJsonObject } from '../../../lib/json-response';
 
 // On-demand write API for DB-driven redirects. POST adds/updates a redirect;
-// DELETE removes one. Mirrors the admin-write hardening: validate every value,
-// and never let a D1 write throw uncaught. The redirect TARGET is validated as
-// same-origin here (NOT via sanitizeUrl) so the admin can't become an open
-// redirect, and loops are rejected at write time.
+// DELETE removes one, by its source exactly as stored. What may be saved is
+// decided in one place, lib/redirect-target.ts (an allow-list, NOT sanitizeUrl,
+// so the admin can't become an open redirect); loops are refused at write time,
+// and no D1 write throws uncaught.
 export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { from?: string; to?: string; status?: number };
-  try {
-    payload = await request.json();
-  } catch {
-    return json({ ok: false, error: 'Invalid JSON' }, 400);
-  }
+  const payload = await readJsonObject(request);
+  if (!payload) return json({ ok: false, error: 'Invalid JSON' }, 400);
 
-  const from = normalizePath(payload.from ?? '');
-  const to = (payload.to ?? '').trim();
+  // One place decides what may be saved and in what form (lib/redirect-target.ts).
+  const input = readRedirectInput(payload.from, payload.to);
+  if (!input.ok) return json({ ok: false, error: input.error }, 400);
+  const { from, to } = input;
   const status = payload.status === 302 ? 302 : 301;
-
-  if (!isRedirectableFrom(from)) {
-    return json({ ok: false, error: 'The “from” address must be a path on this site (e.g. /old-page) and not an app or asset path.' }, 400);
-  }
-  if (!isSameOriginTarget(to)) {
-    return json({ ok: false, error: 'The “to” address must be a path on this site (e.g. /new-page). External links aren’t allowed here.' }, 400);
-  }
 
   try {
     if (await wouldCreateCycle(from, to)) {
@@ -48,17 +39,16 @@ export const POST: APIRoute = async ({ request }) => {
 export const DELETE: APIRoute = async ({ request }) => {
   if (!(await isAuthed(request))) return json({ ok: false, error: 'Unauthorized' }, 401);
 
-  let payload: { from?: string };
-  try {
-    payload = await request.json();
-  } catch {
-    return json({ ok: false, error: 'Invalid JSON' }, 400);
-  }
-  const from = normalizePath(payload.from ?? '');
-  if (!from || from === '/') return json({ ok: false, error: 'from required' }, 400);
+  const payload = await readJsonObject(request);
+  if (!payload) return json({ ok: false, error: 'Invalid JSON' }, 400);
+  // The source exactly as stored: the list sends back what it was given.
+  const from = typeof payload.from === 'string' ? payload.from : '';
+  if (from === '') return json({ ok: false, error: 'from required' }, 400);
 
   try {
-    await deleteRedirect(from);
+    if (!(await deleteRedirect(from))) {
+      return json({ ok: false, error: 'That redirect was not found. Reload the page to see the current list.' }, 404);
+    }
   } catch (err) {
     console.error('admin/redirects: delete failed', err);
     return json({ ok: false, error: 'Could not delete the redirect. Please try again.' }, 500);
