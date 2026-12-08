@@ -412,24 +412,44 @@ function absentKey(kind: string, path: string): string {
   return `${kind}\u0000${path}\u0000\u0000absent`;
 }
 
+/** "A stored section of this type has some value for this field", as a set key. */
+function presentKey(kind: string, path: string): string {
+  return `${kind}\u0000${path}\u0000\u0000present`;
+}
+
 /**
  * What the editor form holds for a field that has no stored value: an empty
  * box, an unticked switch, the first choice, no picture, no items. A form can
  * only send that back, so on its own it does not mean an editor chose it.
+ * The editor script gets this value with each field (specsForEditor), so the
+ * form and the server apply one rule.
  */
-function isFormEmpty(field: FieldSpec, value: unknown): boolean {
+export function formEmptyValue(field: FieldSpec): unknown {
   switch (field.t) {
     case 'toggle':
-      return value === false;
+      return false;
     case 'select':
-      return value === (field.opts?.[0]?.[0] ?? '');
+      return field.opts?.[0]?.[0] ?? '';
     case 'image':
-      return isRecord(value) && Object.keys(value).length === 0;
+      return {};
     case 'repeater':
-      return Array.isArray(value) && value.length === 0;
+      return [];
     default:
-      return value === '';
+      return '';
   }
+}
+
+function isFormEmpty(field: FieldSpec, value: unknown): boolean {
+  return JSON.stringify(value) === JSON.stringify(formEmptyValue(field));
+}
+
+/** A field as the editor script receives it: the spec plus the form's empty state for it. */
+export type EditorFieldSpec = FieldSpec & { empty: unknown; item?: EditorFieldSpec[] };
+
+/** The list of section types as handed to the editor script (public/assets/composer.js). */
+export function specsForEditor(): Record<string, Omit<BlockSpec, 'fields'> & { fields: EditorFieldSpec[] }> {
+  const withEmpty = (f: FieldSpec): EditorFieldSpec => ({ ...f, empty: formEmptyValue(f), item: f.item?.map(withEmpty) });
+  return Object.fromEntries(Object.entries(SPECS).map(([kind, spec]) => [kind, { ...spec, fields: spec.fields.map(withEmpty) }]));
 }
 
 /**
@@ -449,6 +469,7 @@ export function storedValues(blocks: KindAndBody[]): Set<string> {
     for (const f of fields) if (!Object.hasOwn(data, f.n)) out.add(absentKey(kind, prefix + f.n));
     for (const [name, value] of Object.entries(data)) {
       const field = fields.find((f) => f.n === name);
+      if (field) out.add(presentKey(kind, prefix + name));
       if (field?.t === 'repeater' && Array.isArray(value)) {
         for (const item of value) if (isRecord(item)) add(kind, field.item ?? [], item, `${prefix}${name}[].`);
       } else {
@@ -558,10 +579,13 @@ function cleanRecord(
       if (isDefault || stored.has(valueKey(kind, path, value))) out[name] = value;
       continue;
     }
-    // The field was missing when stored and the form sent only its empty state:
-    // nobody chose that, so it stays missing. (A stored value is matched first,
-    // below, for the single-value kinds.)
-    const untouchedMissing = isFormEmpty(field, value) && stored.has(absentKey(kind, path));
+    // The form sent only the field's empty state, and no stored section of this
+    // type on the page has ever had a value there: nobody chose it, so it stays
+    // missing. Once any of them stores a value (an editor ticked the switch in a
+    // draft, or a second section of the type has it), an empty state may be a
+    // choice and is kept; the editor script then leaves an untouched missing
+    // field out, card by card. (A stored value is matched first, below.)
+    const untouchedMissing = isFormEmpty(field, value) && stored.has(absentKey(kind, path)) && !stored.has(presentKey(kind, path));
     if (field.t === 'repeater') {
       if (untouchedMissing) continue;
       const items = Array.isArray(value) ? value.slice(0, MAX_ITEMS).filter(isRecord) : [];

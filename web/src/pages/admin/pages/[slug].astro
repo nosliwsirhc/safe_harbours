@@ -11,7 +11,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
 import { ALL_KINDS } from '../../../lib/pages';
-import { BLOCK_SPECS } from '../../../lib/blocks';
+import { specsForEditor } from '../../../lib/blocks';
 import { jsonForScript } from '../../../lib/script-json';
 import '../../../styles/admin-editor.css';
 
@@ -35,7 +35,7 @@ const previewSrc = `/${slug}?preview=1`;
 const palette = [...ALL_KINDS, 'heroForm'];
 const composerConfig = {
   config: { palette, single: null, numbered: false, addLabel: null },
-  specs: BLOCK_SPECS,
+  specs: specsForEditor(),
   blocks: page.blocks,
   save: { url: '/api/admin/pages', body: { slug } },
   publish: { url: '/api/admin/pages/publish', body: { slug } },

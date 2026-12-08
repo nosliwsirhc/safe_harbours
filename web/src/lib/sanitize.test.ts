@@ -58,6 +58,9 @@ describe('sanitizeUrl and toPlainText', () => {
     expect(sanitizeUrl('mailto:info@example.org')).toBe('mailto:info@example.org');
     expect(sanitizeUrl('javascript:alert(1)')).toBe('');
     expect(sanitizeUrl('//evil.example/x')).toBe('');
+    expect(sanitizeUrl('/\\evil.example/x')).toBe('');
+    expect(sanitizeUrl('/\t/evil.example/x')).toBe('');
+    expect(sanitizeUrl('/resources/is-fostering-right-for-you')).toBe('/resources/is-fostering-right-for-you');
     expect(sanitizeUrl('data:text/html,x')).toBe('');
   });
 

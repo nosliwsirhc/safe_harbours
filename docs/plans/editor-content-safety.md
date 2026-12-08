@@ -67,6 +67,14 @@ script, and these gaps, all fixed before merge:
 - Publish reported success with nothing to publish, and ran after a failed save.
 - The seed-replay test skipped two sections whose text holds an unusual line
   separator. It now reads every row and fails on one it cannot read.
+- Second round: the article editor has its own save code and still published
+  after a failed save; fixed, and it now shows the server's message too. The
+  article editor and both remaining publish functions use reads that report
+  failure. The rule for "the form's empty state" existed three times (server,
+  editor script, test); it is now one function, and the editor script receives
+  each field's empty state with the list. "Missing stays missing" applies only
+  while no stored section of that type has a value for the field, so a switch an
+  editor ticked and later unticked is kept.
 - Smaller: the table-cell clean-up stays inside its cell; cell spans, picture
   addresses, and map and scheduler addresses are checked more tightly; phone
   links are accepted; tables are switched on only for the article editor.

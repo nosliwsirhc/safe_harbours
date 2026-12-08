@@ -172,11 +172,13 @@ export async function savePageDraft(p: Page): Promise<void> {
 }
 
 /** Promote the draft to published. Caller flushes the edge cache + invalidates the lookup cache. */
-export async function publishPage(slug: string): Promise<void> {
-  const draft = await getPage(slug, 'draft');
-  if (!draft) return;
+export async function publishPage(slug: string): Promise<boolean> {
+  // A failed read throws; "no draft" publishes nothing and says so (returns false).
+  const draft = await getPageStrict(slug, 'draft');
+  if (!draft) return false;
   await upsert('published', draft);
   invalidatePageCache(slug);
+  return true;
 }
 
 /** Remove a page entirely (both states). */

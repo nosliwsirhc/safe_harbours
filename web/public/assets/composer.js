@@ -6,7 +6,8 @@
    Per-page config arrives as JSON in #cms-composer-config:
      {
        config:  { palette, single, numbered, addLabel },  // engine constraints
-       specs:   { [kind]: { label, fields, defaults, locked } },  // the section types (src/lib/blocks.ts)
+       specs:   { [kind]: { label, fields, defaults, locked } },  // the section types (src/lib/blocks.ts);
+                                                              // each field carries `empty`, the form's empty state
        blocks:  [{ kind, body }],                          // initial draft blocks
        save:    { url, body },   // POST {…body, …pageMeta, blocks} to autosave the draft
        publish: { url, body }    // POST {…body} to promote draft → live
@@ -237,14 +238,9 @@
       return obj;
     });
   }
-  // The form's state for a field with nothing in it (what it shows for a missing value).
-  function isFormEmpty(f, val) {
-    if (f.t === 'toggle') return val === false;
-    if (f.t === 'select') return val === (f.opts && f.opts[0] ? f.opts[0][0] : '');
-    if (f.t === 'image') return !val || Object.keys(val).length === 0;
-    if (f.t === 'repeater') return Array.isArray(val) && val.length === 0;
-    return val === '';
-  }
+  // Is this the form's state for a field with nothing in it? `f.empty` comes with
+  // the field from the server's list, so the form and the server use one rule.
+  const isFormEmpty = (f, val) => JSON.stringify(val ?? f.empty) === JSON.stringify(f.empty);
   function collect() {
     return cards().map((li) => {
       const kind = li.dataset.kind;

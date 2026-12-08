@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BLOCK_KINDS, BLOCK_SPECS, cleanBlocks, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { BLOCK_KINDS, BLOCK_SPECS, cleanBlocks, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
 
 const web = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const read = (path: string) => readFileSync(web(path), 'utf8');
@@ -23,15 +23,6 @@ function seededPages(): Record<string, KindAndBody[]> {
   return pages;
 }
 
-/** The form's state for a field with no stored value: empty box, unticked switch, first choice, no picture, no items. */
-function formEmpty(f: FieldSpec): unknown {
-  if (f.t === 'toggle') return false;
-  if (f.t === 'select') return f.opts?.[0]?.[0] ?? '';
-  if (f.t === 'image') return {};
-  if (f.t === 'repeater') return [];
-  return '';
-}
-
 /**
  * What an editor form sends back for a section nobody touched. A form can only
  * send what it shows, so every field of the type is present: stored values as
@@ -43,7 +34,7 @@ function asEditorSends(b: KindAndBody): KindAndBody {
   const fill = (fields: FieldSpec[], data: Record<string, unknown>): Record<string, unknown> => {
     const out: Record<string, unknown> = { ...data };
     for (const f of fields) {
-      if (!Object.hasOwn(out, f.n)) out[f.n] = formEmpty(f);
+      if (!Object.hasOwn(out, f.n)) out[f.n] = formEmptyValue(f);
       else if (f.t === 'repeater' && Array.isArray(out[f.n])) out[f.n] = (out[f.n] as Record<string, unknown>[]).map((item) => fill(f.item ?? [], item));
     }
     return out;
@@ -119,6 +110,41 @@ describe('saving a page', () => {
     expect(untouched).toEqual({ heading: 'Our Purpose', body: '<p>x</p>' });
     const [chosen] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: true }) }], stored);
     expect(chosen.shorten).toBe(true);
+  });
+
+  // An unticked switch is a choice once the field has had a value anywhere on
+  // the page: in the draft, or in another section of the same type.
+  it('keeps an untick when the draft already stored a value for the field', () => {
+    const published = { kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>' }) };
+    const draft = { kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: true }) };
+    const [saved] = clean([{ kind: 'banner', body: JSON.stringify({ heading: 'Our Purpose', body: '<p>x</p>', shorten: false }) }], [draft, published]);
+    expect(saved.shorten).toBe(false);
+  });
+
+  it('keeps an untick when another section of the type stores the field', () => {
+    const stored: KindAndBody[] = [
+      { kind: 'banner', body: JSON.stringify({ heading: 'One', body: '<p>1</p>', shorten: true }) },
+      { kind: 'banner', body: JSON.stringify({ heading: 'Two', body: '<p>2</p>' }) },
+    ];
+    const edited = [
+      { kind: 'banner', body: JSON.stringify({ heading: 'One', body: '<p>1</p>', shorten: false }) },
+      { kind: 'banner', body: JSON.stringify({ heading: 'Two', body: '<p>2</p>' }) },
+    ];
+    const saved = clean(edited, stored);
+    expect(saved[0].shorten).toBe(false);
+    expect(saved[1]).not.toHaveProperty('shorten');
+  });
+
+  it('hands the editor script each field with the form\'s empty state for it', () => {
+    const forEditor = specsForEditor();
+    const check = (plain: FieldSpec[], sent: (FieldSpec & { empty?: unknown })[]) => {
+      plain.forEach((f, i) => {
+        expect(sent[i].empty, f.n).toEqual(formEmptyValue(f));
+        if (f.item) check(f.item, sent[i].item ?? []);
+      });
+    };
+    for (const [kind, spec] of Object.entries(specs)) check(spec.fields, forEditor[kind].fields);
+    expect(read('public/assets/composer.js')).toContain('f.empty');
   });
 
   it('keeps an explicitly stored empty value', () => {

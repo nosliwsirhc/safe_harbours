@@ -110,6 +110,11 @@ export async function getArticle(slug: string, state: State = 'published'): Prom
 }
 
 /** Draft if previewing and one exists, else published. */
+/** The article the editor opens with: the draft if there is one, else published. Throws on a failed read. */
+export async function getArticleForEditing(slug: string): Promise<Article | null> {
+  return (await getArticleStrict(slug, 'draft')) ?? (await getArticleStrict(slug, 'published'));
+}
+
 export async function getArticleForView(slug: string, preview: boolean): Promise<Article | null> {
   if (preview) {
     const draft = await getArticle(slug, 'draft');
@@ -180,15 +185,17 @@ export async function saveArticleDraft(a: Article): Promise<void> {
   await upsert('draft', a);
 }
 
-/** Promote the draft to published. Keeps a single featured article live. */
-export async function publishArticle(slug: string): Promise<void> {
-  const draft = await getArticle(slug, 'draft');
-  if (!draft) return;
+/** Promote the draft to published. Keeps a single featured article live. Returns whether anything was published. */
+export async function publishArticle(slug: string): Promise<boolean> {
+  // A failed read throws; "no draft" publishes nothing and says so (returns false).
+  const draft = await getArticleStrict(slug, 'draft');
+  if (!draft) return false;
   await upsert('published', draft);
   if (draft.featured) {
     const d = db();
     if (d) await d.prepare("UPDATE articles SET featured = 0 WHERE slug != ? AND state = 'published'").bind(slug).run();
   }
+  return true;
 }
 
 /** Remove an article entirely (both states). */

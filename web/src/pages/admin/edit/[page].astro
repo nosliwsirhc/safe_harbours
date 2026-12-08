@@ -14,7 +14,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { getBlocksForEditing, hasUnpublishedChanges, type Block } from '../../../lib/content';
 import { findPage } from '../../../lib/pages';
-import { BLOCK_SPECS } from '../../../lib/blocks';
+import { specsForEditor } from '../../../lib/blocks';
 import { jsonForScript } from '../../../lib/script-json';
 import '../../../styles/admin-editor.css';
 
@@ -50,7 +50,7 @@ const config = {
 // blocks, and where to autosave / publish (this page's content_blocks (page, slot)).
 const composerConfig = {
   config,
-  specs: BLOCK_SPECS,
+  specs: specsForEditor(),
   blocks,
   save: { url: '/api/admin/blocks', body: { page: page.key, slot: page.slot } },
   publish: { url: '/api/admin/publish', body: { page: page.key, slot: page.slot } },

@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { isAuthed } from '../../../../lib/admin';
-import { publishPage, getPage } from '../../../../lib/landing-pages';
+import { publishPage } from '../../../../lib/landing-pages';
 import { flushPublicPages } from '../../../../lib/cache';
 
 // On-demand: promote a campaign page's draft to live, then flush its edge-cached
@@ -23,9 +23,7 @@ export const POST: APIRoute = async ({ request }) => {
   if (!slug) return json({ ok: false, error: 'slug required' }, 400);
 
   try {
-    const draft = await getPage(slug, 'draft');
-    if (!draft) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
-    await publishPage(slug);
+    if (!(await publishPage(slug))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
     await flushPublicPages(new URL(request.url).origin, [`/${slug}`]);
   } catch (err) {
     console.error('admin/pages/publish: publish failed', err);
