@@ -4,12 +4,12 @@ An [Astro 7](https://astro.build) app that runs as a **Cloudflare Worker**: publ
 pages rendered on demand from a database, an editing console at `/admin`, and the
 contact and newsletter endpoints.
 
-> **Not live.** https://www.safeharbours.ca is still served by the original
+> **Not live (as of December 2026).** https://www.safeharbours.ca is still served by the original
 > WordPress site, which stays the source of truth for content. This app holds a
-> copy captured in June 2026. It was last deployed to Cloudflare, as the Worker
-> `safe-harbours-web`, in July 2026. That Worker has no `workers.dev` address
+> copy captured in June 2026. Its last successful deploy run, to the Worker
+> `safe-harbours-web`, was in July 2026. That Worker has no `workers.dev` address
 > (`workers_dev: false`); whether a custom domain is attached to it in Cloudflare
-> is not recorded in this repository. Deploys are currently off (see Deploy, below).
+> cannot be seen from this repository. Deploys are currently off (see Deploy, below).
 
 - **The editing console:** [`../docs/cms.md`](../docs/cms.md) (engineering) and
   [`../docs/marketing-guide.md`](../docs/marketing-guide.md) (for editors).
@@ -56,6 +56,7 @@ web/
 ├── db/                     table definitions, seed content, seed script (db/README.md)
 ├── public/
 │   ├── assets/theme/       the WordPress theme's CSS/JS/images
+│   ├── assets/plugins/, assets/includes/   stylesheets the theme's pages load
 │   ├── assets/uploads/     images, with pre-made AVIF/WebP sizes
 │   ├── assets/composer.js  the page editor's script (plain JS, not bundled)
 │   ├── assets/forms.js     the public forms' script
@@ -89,19 +90,21 @@ Exceptions: `careers.astro` (captured markup plus the live job board),
 `resources.astro` and `resources/[slug].astro` (articles from the `articles`
 table), and `[...slug].astro` (campaign pages from the `pages` table).
 
-**A fresh database renders blank pages.** All page copy is in D1; see
-`db/README.md` for seeding.
+**A fresh database renders pages without their content.** Almost all page copy is
+in D1 (the careers page's marketing sections and a few fixed pieces of page
+furniture are in code); see `db/README.md` for seeding.
 
-The section types are listed once, in `src/lib/blocks.ts`. `docs/cms.md` explains
+The section types are listed once, in `src/lib/blocks.ts`. `../docs/cms.md` explains
 the list and how saving and publishing use it.
 
 ## 5. Forms & the newsletter
 
-Three forms share one client script and the same contract:
+Four forms share one client script and the same contract:
 
 | Form | Lives in | Posts to |
 |---|---|---|
-| Contact / foster-parent enquiry | `ContactHero.astro`, `HeroForm.astro` (each tags itself via `data-role`, e.g. `Recruitment: Foster Parents`) | `/api/contact` |
+| Contact | `ContactHero.astro` (tags itself `Website contact` via `data-role`) | `/api/contact` |
+| Foster-parent enquiry | `HeroForm.astro` (`data-role="Recruitment: Foster Parents"`) | `/api/contact` |
 | Newsletter (footer, every page) | `SiteFooter.astro` | `/api/subscribe` |
 | Resources sign-up | `ResourcesIndex.astro` | `/api/subscribe` |
 
@@ -155,9 +158,10 @@ render / tokens won't validate and forms silently fail. (Note: Turnstile blocks
 automated browsers by design — test form submission as a real human, not headless.)
 
 ### Secrets/vars the forms need
-- **Worker secrets:** `RESEND_TOKEN`, `TURNSTILE_SECRET_KEY`, optional
+- **Worker secrets:** `RESEND_TOKEN` (the endpoints also accept it under the name
+  `RESEND_API_KEY`), `TURNSTILE_SECRET_KEY`, optional
   `CONTACT_TO` / `CONTACT_FROM`.
-- **Build var (GitHub Actions):** `PUBLIC_TURNSTILE_SITE_KEY`.
+- **Build-time value** (a GitHub Actions secret): `PUBLIC_TURNSTILE_SITE_KEY`.
 - In `npm run dev` with no secrets, endpoints return `{ ok: true, dev: true }`
   without sending, and Turnstile uses Cloudflare's always-pass test key.
 - **Known gap:** the same test-key fallback applies in production if
@@ -167,12 +171,14 @@ automated browsers by design — test form submission as a real human, not headl
 ## 6. Images
 
 - `astro.config.mjs` uses `passthroughImageService()`: Astro does not transform images.
-- Images copied from WordPress are under `public/assets/uploads/`, each with
-  pre-made AVIF and WebP sizes beside it (`<name>-<width>.avif|webp`). The list
+- Images copied from WordPress are under `public/assets/uploads/` (two more are
+  under `public/assets/theme/img/`). The photos and PNGs have pre-made AVIF and
+  WebP sizes beside them (`<name>-<width>.avif|webp`); the SVGs do not need any. The list
   of sizes per image is `src/data/image-variants.ts`; `src/lib/img.ts`
   (`bgImageSet`) uses it to build CSS `image-set()` backgrounds. The script that
   made these was removed with the other one-off tools; the files and the list
-  are now static.
+  are now static. Not every size is requested by the current pages; the spare
+  ones were kept (about 3.8 MB), since content is to be re-imported anyway.
 - Images an editor uploads go to R2 through `/api/admin/upload`, are resized in
   the Worker, and are served from `/media/<key>`.
 
@@ -212,8 +218,8 @@ middleware caches them itself with the **Cache API** (`caches.default`):
 - An **`x-edge-cache: HIT|MISS`** header is added so caching is observable
   (`cf-cache-status` is *not* emitted for Cache API hits).
 
-**Flush on publish** (`src/lib/cache.ts`): publishing a page/article (or deleting
-an article) calls `flushPublicPages()`, which does a per-data-centre
+**Flush on publish** (`src/lib/cache.ts`): publishing a page or an article, or
+deleting an article or a campaign page, calls `flushPublicPages()`, which does a per-data-centre
 `caches.default.delete()` for the affected URLs and, if `CF_PURGE_TOKEN` +
 `CF_ZONE_ID` are set as Worker secrets, a global Cloudflare purge-by-URL. Without
 the token, global staleness is bounded by the 60 s TTL.
@@ -232,8 +238,9 @@ the token, global staleness is bounded by the 60 s TTL.
   nowhere in the source.
 - **`public/assets/a11y-overrides.css`** — our hand-authored CSS, loaded last.
 - **`src/styles/wp-inline-head.html`** — the WordPress inline `<head>` CSS.
-- **Linting:** `npm run lint:css` (stylelint) covers only authored CSS
-  (`a11y-overrides.css` and `<style>` blocks in `.astro` files).
+- **Linting:** `npm run lint:css` (stylelint) covers `a11y-overrides.css` and the
+  `<style>` blocks in `.astro` files, except the files listed in
+  `.stylelintignore`. It does not cover `src/styles/admin-editor.css`.
 
 ## 9. Local development, tests, build, deploy
 
@@ -275,7 +282,7 @@ A push to `main` runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 
 ## 10. Careers / jobs board
 
-`/careers` is **SSR** (`prerender = false`): it reads open postings from a dedicated D1
+`/careers` is **SSR** (`prerender = false`): it reads open postings from the D1
 database (`safeharbours-jobs`, bound via `web/wrangler.jsonc`) and renders the live
 openings into the old job-widget slot, plus per-posting detail pages at
 `/careers/[postingId]` with `JobPosting` structured data. Reads are graceful — any D1
@@ -301,5 +308,5 @@ sanitize), refreshed by a Power Automate webhook and a 6h cron. See
   downstream: a production-only failure that passes lint, build and `astro dev`.
   Always copy a cached response into a new `Response` first (see
   `src/middleware.ts`).
-- **Seeding deletes.** Each page's seed file deletes that page's rows, drafts
+- **Seeding deletes.** The articles seed deletes every article, and each page's seed file deletes that page's rows, drafts
   included, before inserting. Never run it against a database editors have worked in.

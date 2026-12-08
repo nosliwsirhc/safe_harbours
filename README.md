@@ -4,7 +4,7 @@ A rebuild of the website for **Safe Harbours Family Treatment Homes**, an Ontari
 treatment foster care agency, as an [Astro 7](https://astro.build) app for
 Cloudflare Workers.
 
-**This site is not live.** https://www.safeharbours.ca is still served by the
+**This site is not live** (as of December 2026). https://www.safeharbours.ca is still served by the
 original WordPress site (on WP Engine), which remains the source of truth for
 content. This repository holds a copy captured in June 2026 plus an editing
 console; the remaining WordPress functionality is being moved over before any
@@ -38,11 +38,13 @@ npm run dev                         # http://localhost:4321  (admin at /admin)
 npm test                            # unit tests
 ```
 
-`web/db/README.md` explains the seed script. Without the seed step every page is blank.
+`web/db/README.md` explains the seed script. Without the seed step the pages render
+without their content.
 
 ## Deploys
 
-A push to `main` runs `.github/workflows/deploy.yml` (and `deploy-jobs-sync.yml`
-when `jobs-sync/` changes), which build and run `wrangler deploy`. **Deploys are
-currently off:** the `CLOUDFLARE_API_TOKEN` secret in GitHub is no longer valid,
+A push to `main` that changes `web/` runs `.github/workflows/deploy.yml`, and one
+that changes `jobs-sync/` runs `deploy-jobs-sync.yml`. Each builds and runs
+`wrangler deploy`. **Deploys are
+off as of December 2026:** the `CLOUDFLARE_API_TOKEN` secret in GitHub is no longer valid,
 so those runs fail at sign-in. Nothing reaches Cloudflare until it is replaced.

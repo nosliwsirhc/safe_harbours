@@ -6,7 +6,7 @@
 # These cover common aliases / shortcuts that may be linked externally.
 # NOTE: Workers static-asset _redirects only allow RELATIVE URLs, so the
 # apex→www (cross-host) redirect can't live here — it's a zone Redirect Rule
-# (see docs/go-live.md).
+# (set in the Cloudflare dashboard, not in this repository).
 
 /home/        /                                  301
 /contact      /contact-us                        301

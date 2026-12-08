@@ -4,9 +4,11 @@
 # Cloudflare Turnstile (https://dash.cloudflare.com -> Turnstile):
 #   PUBLIC_TURNSTILE_SITE_KEY is exposed to the browser (the widget).
 #   TURNSTILE_SECRET_KEY is server-only.
-# Leave unset locally to use Cloudflare's always-pass TEST keys.
-PUBLIC_TURNSTILE_SITE_KEY=
-TURNSTILE_SECRET_KEY=
+# Leave these two commented out locally to use Cloudflare's always-pass TEST
+# keys. (An empty value is not the same as unset: the endpoints would then send
+# an empty secret and every form would fail verification.)
+# PUBLIC_TURNSTILE_SITE_KEY=
+# TURNSTILE_SECRET_KEY=
 
 # Resend (https://resend.com) — server-only. Without it, the form returns a
 # dev-only success locally and errors in production.

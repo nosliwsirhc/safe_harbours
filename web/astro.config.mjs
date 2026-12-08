@@ -27,8 +27,8 @@ export default defineConfig({
   // The sitemap is served live from D1 by src/pages/sitemap.xml.ts, NOT the
   // @astrojs/sitemap integration: that integration only sees build-time routes
   // and would miss every SSR page/article/job (and go stale on publish).
-  // Images are served as-is from public/ (the mirror writes them under
-  // public/assets/), so no build-time image transformation is needed.
+  // Images are served as-is from public/assets/ (with pre-made sizes beside
+  // them), so no build-time image transformation is needed.
   image: { service: passthroughImageService() },
   prefetch: { prefetchAll: true },
   // We don't use Astro sessions. Without an explicit driver the Cloudflare

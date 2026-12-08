@@ -1,7 +1,9 @@
 # Safe Harbours website: rules for coding agents
 
-The machine-wide rules in `~/.agents/AGENTS.md` apply. These are the ones specific
-to this repository.
+These are the rules specific to this repository. On the owner's workstation the
+machine-wide rules in `~/.agents/AGENTS.md` apply as well, and the commands below
+that start with `~/.agents/bin/` exist only there; elsewhere, run the plain
+command (`npm test`, `npm run build`).
 
 ## What this is
 
@@ -27,25 +29,35 @@ from `pages/` or `components/`.
 
 ## Rules
 
-- **Never push to `main`.** A push deploys (when deploys are on). Work on a branch
+- **Never push to `main`.** A push that touches `web/` or `jobs-sync/` deploys (when deploys are on). Work on a branch
   cut from `origin/main`, open one pull request, and merge only on the owner's word.
 - **This is not a release-batch project.** There is no `candidate` branch. Build
   once at the end of the work, through `~/.agents/bin/heavy-run`.
-- **Database structure changes need the owner's sign-off first** (new or changed
-  table, column or index). Table definitions live in `web/db/*-schema.sql` and
+- **Database structure changes need the owner's sign-off first**: any change to
+  a table, column, index, constraint or anything else the machine-wide rule
+  lists. Table definitions live in `web/db/*-schema.sql` and
   `jobs-sync/schema.sql` and are applied by hand, never by a deploy.
-- **Section types live in one list**, `web/src/lib/blocks.ts`. To add or change one,
-  edit the list, its component, and its line in `components/BlockRenderer.astro`.
-  Do not describe section types anywhere else. See `docs/cms.md`.
+- **`web/db/seed-remote.sh` deletes content** (every section of each seeded page,
+  and every article) before inserting the seed set. Use `--local`. Never run it
+  with `--remote` without the owner's word.
+- **Section types live in one list**, `web/src/lib/blocks.ts`. To add one: add it
+  to the list, add its component and its line in `components/BlockRenderer.astro`,
+  and add it to a palette in `lib/pages.ts` so editors can pick it. Do not
+  describe section types anywhere else. See `docs/cms.md`.
 - **A read that feeds a save, a publish or an editor must report failure**
-  (`getBlocksStrict`, `getPageStrict`, `getArticleStrict`). Only public pages use
-  the lenient reads that return "nothing" on error.
-- **Run `npm test` in `web/`** before a pull request. `lib/composer.test.ts` runs
+  (`getBlocksStrict`, `getPageStrict`, `getArticleStrict` and the `…ForEditing`
+  readers). Hold new and changed code to this. It is already true for saving,
+  publishing and opening the page, campaign-page and article editors. It is not
+  yet true everywhere in `/admin`: the settings page, the list pages and the
+  "unpublished changes" checks still use lenient reads that return "nothing" on
+  an error, as the public pages do.
+- **Run the tests** (`~/.agents/bin/heavy-run npm test` in `web/`) before a pull
+  request. `lib/composer.test.ts` runs
   the real editor script; if you change `public/assets/composer.js` or
   `lib/blocks.ts`, it must still pass.
-- **Check pages in a browser** with T3's preview tools when a change can affect
-  how a page looks or how the editor behaves. A headless browser started from the
-  shell cannot load local pages on this workstation.
+- **Check pages in a browser** when a change can affect how a page looks or how
+  the editor behaves. On the owner's workstation use T3's preview tools: a
+  headless browser started from the shell cannot load local pages there.
 - `astro dev` and `astro preview` keep running in the background when started
   without a terminal. Stop them with `npx astro dev stop` / `npx astro preview stop`.
 - The page look comes from the WordPress theme's CSS and JS under

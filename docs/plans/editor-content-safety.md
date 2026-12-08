@@ -126,5 +126,4 @@ rewritten as the new section types; that moves rows, not structure.
   style. A proper "button" field would fix it.
 - `richSection` stays as a locked type so an older database row still renders.
   It can be deleted once no database holds one.
-- The seed generators (`web/db/gen-seed-*.py`) no longer reproduce three of the
-  seed files. They are due to be retired with the other one-off scripts.
+- (Done since: the seed generators were removed; the seed files are edited by hand.)

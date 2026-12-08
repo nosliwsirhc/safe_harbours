@@ -10,8 +10,8 @@ already in the repo.
 > for the plain-language, task-oriented guide. This file is the engineering view.
 
 > **Status:** built, not live. The live domain is still WordPress; this console
-> has never been used on real content. File paths below are under `web/src/`
-> unless they start with `web/` or `public/`.
+> has never been used on real content. File paths below are under `web/src/`,
+> except `db/…` and `public/…`, which are under `web/`.
 
 ## What an editor can do (`/admin`, behind Cloudflare Access)
 
@@ -23,9 +23,11 @@ already in the repo.
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
 | Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions |
 
-Everything is **draft → publish**: edits autosave to a private `draft`; the public
+Pages, campaign pages and articles are **draft → publish**: edits autosave to a private `draft`; the public
 site reads `published`; **Publish** copies draft→published and flushes the edge
 cache. The editor previews the draft via `?preview=1` (authed-only).
+Redirects and settings have no draft: a change there takes effect as soon as it
+is saved.
 
 ## Storage (one D1 database, binding `DB` = `safeharbours-jobs`, + R2 `MEDIA`)
 
@@ -43,14 +45,14 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 
 | Piece | File(s) |
 |---|---|
-| D1 read/write (graceful, never 500s) | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
+| D1 reads and writes. Reads for the public pages never fail a page (they return nothing on an error); reads that feed a save, a publish or an editor report failure; writes throw and the endpoint answers with an error | `lib/content.ts`, `lib/articles.ts`, `lib/landing-pages.ts`, `lib/redirects.ts` |
 | Section types: the one list (fields, starting values, save-time cleaning) | `lib/blocks.ts` (tests: `lib/blocks.test.ts`) |
 | Editable-pages registry | `lib/pages.ts` |
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
 | Catch-all for campaign pages | `pages/[...slug].astro` |
 | Shared live-preview composer (both editors) | `public/assets/composer.js` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
-| Write endpoints (all hardened) | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` |
+| Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |
 | Tag / pixel / conversion injection | `layouts/ThemeLayout.astro` |
 | Consent gating | `components/ConsentBanner.astro` (Google Consent Mode v2 + a `sh-consent-granted` event) |
 | Edge cache + flush | `middleware.ts`, `lib/cache.ts`, `lib/cache-key.ts` |
@@ -89,7 +91,7 @@ field kind the editor script cannot draw, and `lib/composer.test.ts` runs the re
 editor script over every seeded page to check that an unedited page is saved back
 exactly as stored.
 
-Saving follows three rules (`cleanBlocks`):
+Saving follows these rules (`cleanBlocks`, with the editor script for rule 4):
 
 1. A field whose value is identical to what the page already stores (draft or
    published) is kept exactly. Re-saving a page cannot change content nobody touched.
@@ -155,13 +157,14 @@ unset in production.
 
 ## Deploying changes
 
-- **Worker code** auto-deploys on push to `main` (`.github/workflows/deploy.yml`).
+- **Worker code** deploys on a push to `main` that changes `web/` (`.github/workflows/deploy.yml`),
+  when deploys are on. They are currently off; see the root README.
 - **New D1 tables/columns are NOT applied by CI** — apply the migration to
   production manually (additive `CREATE TABLE IF NOT EXISTS`, so it's idempotent
   and won't touch existing data):
 
   ```bash
-  npx wrangler d1 execute safeharbours-jobs --remote --file=web/db/<schema>.sql
+  cd web && npx wrangler d1 execute safeharbours-jobs --remote --file=db/<schema>.sql
   ```
 
   Read the remote schema first (`SELECT name FROM sqlite_master WHERE type='table'`)

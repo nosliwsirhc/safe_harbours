@@ -108,7 +108,7 @@ a.button-secondary {
   color: #c0392b !important;
 }
 
-/* Inline form error (replaces native alert()) — see forms-bridge.js. */
+/* Inline form error (replaces native alert()) — see forms.js. */
 .mirror-form-error {
   display: block;
   margin: 12px 0 0;

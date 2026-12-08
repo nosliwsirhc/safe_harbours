@@ -1,8 +1,8 @@
 name: Deploy to Cloudflare Workers
 
-# Auto-deploy on every push to the default branch. Builds the Astro app in
-# web/ and deploys it to Cloudflare Workers (static assets + the contact-form
-# route) via wrangler, using the config the @astrojs/cloudflare adapter emits
+# Deploys on a push to the default branch that changes web/. Builds the Astro
+# app in web/ and deploys it to Cloudflare Workers (the Worker plus its static
+# assets) via wrangler, using the config the @astrojs/cloudflare adapter emits
 # at dist/server/wrangler.json.
 #
 # Runtime secrets live on the Worker and persist across deploys. They are Safe

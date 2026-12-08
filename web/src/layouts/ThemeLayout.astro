@@ -15,10 +15,8 @@ import { safeMarketingPixels } from '../lib/pixel-ids';
 import { safeGa4Id, safeGtmId } from '../lib/tag-ids';
 import { safeFormConversions } from '../lib/form-conversions';
 
-// Site-wide settings (Google tag ids) from D1. On SSR pages these are live; on
-// prerendered pages getSettings() runs at BUILD time (env.DB is empty → {}), so
-// the tags only bake into static pages at build. SSR pages (e.g. /our-story)
-// reflect /admin edits immediately. Graceful: empty on any error.
+// Site-wide settings (Google tag ids) from D1, read on each render, so a change
+// in /admin shows on the next uncached request. Graceful: empty on any error.
 // gtm_id is interpolated RAW into the inline GTM loader below, so pass both ids
 // through the validators — a malformed/unsafe stored value is dropped here rather
 // than injected (stored-XSS guard, paired with the write-time check in settings).
