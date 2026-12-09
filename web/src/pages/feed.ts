@@ -19,7 +19,9 @@ const rfc822 = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toUTCString());
 export const GET: APIRoute = async () => {
   const origin = site.url.replace(/\/$/, '');
   const articles = (await listArticles())
-    .filter((a) => !Number.isNaN(a.date.getTime()))
+    // Only what the Resources page lists (an article with a list position, or
+    // the featured one): an editor hides an article by leaving its position blank.
+    .filter((a) => (a.indexOrder !== null || a.featured) && !Number.isNaN(a.date.getTime()))
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .slice(0, MAX_ITEMS);
 

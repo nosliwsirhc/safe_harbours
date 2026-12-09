@@ -31,21 +31,22 @@ const contents = headings.length >= 2 ? headings : [];
     <div class="grid-container">
       <div class="grid-x">
         {contents.length > 0 && (
-          <aside class="cell large-3 blog-toc">
+          <div class="cell large-3 blog-toc">
             <nav class="blog-toc__inner" aria-labelledby="blog-toc-title">
               <p id="blog-toc-title" class="blog-toc__title">Contents</p>
-              <ol class="blog-toc__list">
+              {/* role="list": Safari stops announcing a list once its bullets are styled away. */}
+              <ol class="blog-toc__list" role="list">
                 {contents.map((h) => <li><a href={`#${h.id}`}>{h.text}</a></li>)}
               </ol>
             </nav>
-          </aside>
+          </div>
         )}
-        <div class={`cell ${contents.length > 0 ? 'large-9' : 'large-11'} blog-single__body`}>
+        <div class={`cell ${contents.length > 0 ? 'large-9' : 'large-11 blog-single__body--alone'} blog-single__body`}>
           <div class="blog-single__content" data-cms-article-body><slot /></div>
           <footer class="blog-single__footer">
             <div class="author-card-wrap">
               <strong class="author-card-title">Author</strong>
-              <AuthorCard />
+              <AuthorCard name={author} />
             </div>
             <ShareLinks url={shareUrl} />
           </footer>
@@ -61,3 +62,10 @@ const contents = headings.length >= 2 ? headings : [];
     </div>
   </div>
 </section>
+
+<style>
+  /* Without a contents list, the theme's right-hand text column would sit far to
+     the right of the wide cell; centre it instead. */
+  .blog-single__body--alone .blog-single__content,
+  .blog-single__body--alone .blog-single__footer { max-width: 750px; margin-inline: auto; }
+</style>

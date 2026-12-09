@@ -279,10 +279,31 @@ const previewSrc = `/resources/${slug}?preview=1`;
       if (html) el.innerHTML = value; else el.textContent = value;
       return true;
     }
+    // The article page lists its section headings beside the text ("Contents"),
+    // linking to ids the page gives them. Patching the body in place would drop
+    // those ids, and a new, removed or renamed heading changes the list, so:
+    // headings changed → save and reload; otherwise patch, keeping the ids.
+    const headingsOf = (html) =>
+      [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2')].map((h) => h.textContent.trim()).filter(Boolean).join('\n');
+    let lastHeadings = headingsOf(document.getElementById('f-body').value);
+    function patchBody(value) {
+      let doc; try { doc = preview.contentDocument; } catch { return false; }
+      const ids = doc ? [...doc.querySelectorAll('[data-cms-article-body] h2[id]')].map((h) => h.id) : [];
+      if (!patchPreview('[data-cms-article-body]', value, true)) return false;
+      const headings = [...doc.querySelectorAll('[data-cms-article-body] h2')].filter((h) => h.textContent.trim());
+      headings.forEach((h, i) => { if (ids[i]) h.id = ids[i]; });
+      return true;
+    }
     form.addEventListener('input', (e) => {
       setState('saving');
       if (e.target.id === 'f-title') { patchPreview('[data-cms-field="title"]', e.target.value, false) ? schedule(save) : saveAndReload(); }
-      else if (e.target.id === 'f-body') { patchPreview('[data-cms-article-body]', e.target.value, true) ? schedule(save) : saveAndReload(); }
+      else if (e.target.id === 'f-body') {
+        const now = headingsOf(e.target.value);
+        if (now !== lastHeadings) { lastHeadings = now; saveAndReload(); }
+        else patchBody(e.target.value) ? schedule(save) : saveAndReload();
+      }
+      // The author shows under the title: save, then show it.
+      else if (e.target.id === 'f-author') saveAndReload();
       else schedule(save);
     });
     form.addEventListener('change', () => { setState('saving'); schedule(save); });

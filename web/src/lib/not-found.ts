@@ -6,6 +6,11 @@ import { SYSTEM_PREFIXES } from './reserved-slugs';
 
 /** True when the address (without its leading slash) is not one a person would visit. */
 export function isProbe(path: string): boolean {
-  const last = path.split('/').pop() ?? '';
-  return /\.[A-Za-z0-9]{1,8}$/.test(last) || SYSTEM_PREFIXES.has(path.split('/')[0].toLowerCase());
+  const parts = path.split('/');
+  const last = parts[parts.length - 1] ?? '';
+  return (
+    /\.[A-Za-z0-9]{1,8}$/.test(last) || // a file: /wp-login.php
+    parts.some((p) => p.startsWith('.') || /\.php$/i.test(p)) || // a hidden folder or a script: /.git/config, /index.php/x
+    SYSTEM_PREFIXES.has(parts[0].toLowerCase())
+  );
 }

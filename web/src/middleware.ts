@@ -61,7 +61,9 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   // lookup, not a D1 read per request. `no-store` keeps a mistaken redirect from
   // being pinned in browsers (a 301 is otherwise cached hard) so an edit to a
   // redirect takes effect within the cache window, not "never" for prior visitors.
-  if (request.method === 'GET' || request.method === 'HEAD') {
+  // Never for the "page not found" page itself: the page routes rewrite to /404,
+  // and a redirect saved for it would send every missing address somewhere else.
+  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname !== '/404') {
     const hit = await lookupRedirect(url.pathname);
     // A target that could not be followed safely (it would leave the site) is
     // skipped, and the request is handled as if there were no redirect.

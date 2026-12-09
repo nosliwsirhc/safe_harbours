@@ -7,6 +7,6 @@ describe('which "not found" answer an address gets', () => {
   });
 
   it('gives a bot probing for files or system paths the plain answer', () => {
-    for (const path of ['wp-login.php', '.env', 'xmlrpc.php', 'backup/site.zip', 'wp-admin/setup', 'api/nothing', 'assets/old.css']) expect(isProbe(path), path).toBe(true);
+    for (const path of ['wp-login.php', '.env', 'xmlrpc.php', 'backup/site.zip', 'wp-admin/setup', 'api/nothing', 'assets/old.css', '.git/config', 'index.php/x', 'resources/wp-login.php']) expect(isProbe(path), path).toBe(true);
   });
 });
