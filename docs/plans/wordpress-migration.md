@@ -137,14 +137,15 @@ One pull request each.
 
    Tracking needs no code: the Google Ads and Trade Desk tags go inside Tag
    Manager (decided above), set up there at go-live (step 7).
-7. The go-live checklist: deploys on, Cloudflare Access for editors, the
-   spam-check keys, the tag ids, the final import, the domain. Also: list the
-   deployed `redirects` table and re-enter any redirect saved before the strict
-   rule of #63 (the redirect screen now refuses what such a row may hold).
-   Set `FILEDROP_JOB_APPLICATIONS=on` only once FileDrop's job applicants are
-   live, and `HR_TO` to HR's address.
+7. *(done 2026-12-09, see "Go-live" below)* The go-live checklist: deploys on,
+   Cloudflare Access for editors, the spam-check keys, the tag ids, the final
+   import, the domain. The deployed `redirects` table was empty, so nothing
+   needed re-entering. Still to do: set `FILEDROP_JOB_APPLICATIONS=on` only once
+   FileDrop's job applicants are live, and `HR_TO` to HR's address.
 
-## Redirects to add at go-live
+## Redirects added at go-live
+
+All of these are in the deployed `redirects` table since 2026-12-09.
 
 Old addresses that must keep working. The owner chose redirects on the new site
 over editing WordPress (2026-12-08, "Redirects on the new site"). The article
@@ -162,6 +163,73 @@ addresses that WordPress answers and this site won't: its category and author
 pages, its feed and its sitemap files. The category and author pages go to
 `/resources`, the sitemap files to `/sitemap.xml`; the feed keeps its address
 (`/feed`, step 6) and the job page keeps its address (step 5).
+
+Added with them: `/resources/category/blog`, `/resources/category/resources`,
+`/resources/category/uncategorized` and `/resources/author/safe-harbours` go to
+`/resources`; `/sitemap_index.xml`, `/post-sitemap.xml`, `/page-sitemap.xml`,
+`/category-sitemap.xml`, `/author-sitemap.xml` and `/wp-sitemap.xml` go to
+`/sitemap.xml`. Every address in WordPress's sitemaps (26 articles, 13 pages, the
+job page, the category and author pages) was checked against the new site after
+the switch, and each one lands on a working page.
+
+## Go-live (2026-12-09)
+
+**The owner's decisions**, in his words or as the option he chose:
+
+| Question | Decision |
+|---|---|
+| How to go live | "Yes, test address first": the site ran at the test address `new.safeharbours.ca` before www moved. |
+| Keys | "Private cards, you set them": each key was entered in a private prompt and set straight into Cloudflare, GitHub or AWS, never shown in chat. |
+| WordPress afterwards | Kept at WP Engine for "30 days" after the switch, as the way back. |
+| Tracking | "We don't use the marketing agency anymore, so I don't want to use their tags." The site loads the Google Analytics 4 tag directly, only after a visitor accepts. There is no Tag Manager and no Trade Desk pixel, which replaces the Tag Manager plan in step 6. |
+| Content | "Yes, reload with today's content". All 26 imported articles are published ("Publish them all"), and so is the job page. |
+| Enquiries | "All to" the recruitment mailbox (`CONTACT_TO`). |
+| Editors | Two: the owner and one staff member, signing in with "Code by email" through Cloudflare Access. |
+| FileDrop | "Now, before the switch". The key was written into FileDrop's AWS on his word ("Yes, write it now"), and FileDrop's #5089 switched it on in production. |
+| Privacy | "Connect now; finish it alongside", and the updated privacy policy was published with the FileDrop connection ("Publish it with FileDrop"). The policy now has "Forms on This Website" and "Services We Use" sections instead of WordPress's plugin sections. FileDrop's privacy assessment for enquiries is still for its privacy lead to finish. |
+| The switch | "Switch once FileDrop works". |
+
+The night of the switch he also said: "if you have a question and you have a
+recommendation, go with your recommendation after consulting Gemini Neon and Muse
+Wonderful". One decision came up under that rule. An older Access app from June
+still covered www's `/admin`, and it let in a former agency's whole domain.
+Both models recommended deleting it and putting www's `/admin` and `/api/admin`
+on the editors' app, and that is what was done. The site refuses the admin
+without that app's sign-in.
+
+**What the switch was:**
+
+1. A Worker route, `www.safeharbours.ca/*` to `safe-harbours-web`. It is set in
+   Cloudflare, not in `wrangler.jsonc`, like the test address's custom domain.
+   A deploy leaves both alone.
+2. The `www` CNAME (to WP Engine) switched to proxied, so the route takes effect.
+   Before the switch, `www` and the bare domain went straight to WP Engine,
+   past Cloudflare.
+3. The editors' Access app gained `www.safeharbours.ca/admin` and
+   `www.safeharbours.ca/api/admin`.
+
+**The way back while WordPress is kept:** delete the Worker route. `www` then
+reaches WordPress through Cloudflare. The zone's HTTPS is strict, and WP
+Engine serves a valid certificate for `www`.
+
+**Checked after the switch:**
+- `www` serves this site, with no WordPress theme in the page;
+- every old address lands on a working page;
+- the feed and sitemap answer;
+- `/admin` and `/api/admin` ask for the editors' sign-in;
+- the Worker's logs show no errors;
+- FileDrop accepted a signed test enquiry made with the website's key (201). The spam check rightly stops an automated browser, so the contact form itself waits for a person to try it.
+
+**Still to do:**
+- Bare `safeharbours.ca`: it still goes to WP Engine, which redirects to `www`.
+  Before WordPress is retired, proxy it and add a Cloudflare redirect rule to
+  `https://www.safeharbours.ca`, keeping the path. The deploy key can't manage
+  redirect rules.
+- Google Search Console: submit `/sitemap.xml` for the new site.
+- Retire WordPress at WP Engine 30 days after the switch.
+- `FILEDROP_JOB_APPLICATIONS=on` once FileDrop takes job applicants, and `HR_TO`.
+- FileDrop's Recruitment role for whoever handles enquiries (the owner gives it).
+- The footer still credits the former agency ("Web Design by ..."), as WordPress did.
 
 ## To do outside this repository
 
