@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { orgUtcOffset, todayInOrg } from './dates';
+import { isoDate, orgUtcOffset, todayInOrg } from './dates';
 
 describe('dates as the organisation sees them', () => {
+  it('writes a date as its UTC day, and an invalid date as nothing', () => {
+    expect(isoDate(new Date('2026-03-03T23:30:00Z'))).toBe('2026-03-03');
+    expect(isoDate(new Date('not a date'))).toBe('');
+  });
+
   it('takes today in Ontario, not in UTC', () => {
     // 9:30 in the evening in Ontario on 1 July is already 2 July in UTC.
     expect(todayInOrg(new Date('2026-07-02T01:30:00Z'))).toBe('2026-07-01');

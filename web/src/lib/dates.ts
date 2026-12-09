@@ -12,6 +12,11 @@ export function orgUtcOffset(day: string): string {
   return m ? m[1] : '+00:00';
 }
 
+/** A date's UTC day as YYYY-MM-DD (how articles store their dates), or '' for an invalid date. */
+export function isoDate(d: Date): string {
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+}
+
 /** Today's date there, as YYYY-MM-DD. */
 export function todayInOrg(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: ORG_TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
