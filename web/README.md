@@ -100,7 +100,7 @@ the list and how saving and publishing use it.
 
 ## 5. Forms & the newsletter
 
-Four forms share one client script and the same contract:
+Five forms share one client script (the job form sends its file as a whole form; the others send JSON):
 
 | Form | Lives in | Posts to |
 |---|---|---|
@@ -108,9 +108,11 @@ Four forms share one client script and the same contract:
 | Foster-parent enquiry | `HeroForm.astro` (`data-role="Recruitment: Foster Parents"`) | `/api/contact` |
 | Newsletter (footer, every page) | `SiteFooter.astro` | `/api/subscribe` |
 | Resources sign-up | `ResourcesIndex.astro` | `/api/subscribe` |
+| Job application, with the résumé (on each job page) | `JobApplication.astro` (`data-role="Job application"`, sent as a whole form with its file) | `/api/apply` |
 
-The live WordPress site also has a job application with a résumé upload. That
-is part of the migration still to do (`../docs/plans/wordpress-migration.md`).
+The job form is shown, and `/api/apply` answers, only once FileDrop takes job
+applications (`FILEDROP_JOB_APPLICATIONS=on`, below); until then a job page says
+to email a résumé. See section 10.
 
 ### Client side — `public/assets/forms.js`
 Loaded by `ThemeLayout` on every page. It's **generic** (no per-form config):
@@ -175,7 +177,10 @@ automated browsers by design — test form submission as a real human, not headl
   `CONTACT_TO` / `CONTACT_FROM`. For the copy to FileDrop: `FILEDROP_URL`
   (FileDrop's address, no path) and `FILEDROP_ENQUIRY_KEY` (the `whsec_…` key
   FileDrop gives this website; it alone tells FileDrop whose enquiry it is),
-  optional `ALERT_TO`.
+  optional `ALERT_TO`. For job applications: `HR_TO` (where they go, with the
+  résumé; unset, `CONTACT_TO`) and `FILEDROP_JOB_APPLICATIONS=on`, set only once
+  FileDrop's job applicants are live (before that FileDrop refuses every
+  application, so the form stays hidden).
 - **Build-time value** (a GitHub Actions secret): `PUBLIC_TURNSTILE_SITE_KEY`.
 - In `npm run dev` with no secrets, endpoints return `{ ok: true, dev: true }`
   without sending, and Turnstile uses Cloudflare's always-pass test pair.
@@ -298,7 +303,8 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
   `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the copy of
   each enquiry to FileDrop `FILEDROP_URL` and `FILEDROP_ENQUIRY_KEY` (set both, or
   neither: a key without an address sends an alert on every enquiry), optional
-  `ALERT_TO`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
+  `ALERT_TO`; for job applications `HR_TO` and, once FileDrop's job applicants
+  are live, `FILEDROP_JOB_APPLICATIONS=on`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
   and `CF_ZONE_ID` for a global cache purge on publish. Leave `ADMIN_TOKEN` unset
   in production: it is the local sign-in password. (It is refused once both
   Access settings are present, but a Worker with the password and without Access
@@ -309,14 +315,23 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
 
 ## 10. Careers
 
-`/careers` is the captured marketing markup with a fixed "Current Openings"
-block (`components/CareersOpenings.astro`) that asks people to email a résumé.
+`/careers` is the captured marketing markup with a "Current Openings" block
+(`components/CareersOpenings.astro`) that lists the open job pages, newest
+first, or, with none open, asks people to email a résumé.
+
+A **job page** is a campaign page with a "Job details and application form"
+section (`jobApplication`; `lib/job-pages.ts`, `components/JobApplication.astro`).
+It lives at `/careers/<address>` (`pages/careers/[slug].astro`; its plain
+`/<address>` redirects there), lists itself under Current Openings until its
+closing day, and gives Google its `JobPosting` details. The form posts to
+`/api/apply`: HR gets an email with the résumé attached, and FileDrop gets the
+application and then the résumé (`lib/filedrop.ts`, FileDrop's plan for job
+applicants, section 11). The WordPress job page is seeded as an unpublished
+draft (`db/seed-job-pages.sql`).
 
 The site used to show a job board copied from SharePoint lists by a separate
 Worker (`jobs-sync/`). Those lists are gone, and the Worker, its deploy workflow
-and the board's pages were removed in December 2026. Job pages written in the
-editing console, each with an application form, are planned to replace it (not
-built yet): see `../docs/plans/wordpress-migration.md`.
+and the board's pages were removed in December 2026.
 
 ## 11. Gotchas
 

@@ -100,6 +100,13 @@ describe('a job application to FileDrop', () => {
     expect(alerts(calls)).toHaveLength(0);
   });
 
+  it('knows a refused résumé by its code alone, too', async () => {
+    const calls = stand([() => answer(422, { code: 'resume_not_accepted' }), () => answer(201, { id: 'a1' })]);
+    await apply();
+    expect(posts(calls)).toHaveLength(2);
+    expect(bodyOf(posts(calls)[1]).data).not.toHaveProperty('resume');
+  });
+
   it('asks FileDrop once more for a fresh address when the upload address has expired', async () => {
     const calls = stand([
       () => answer(201, { id: 'a1', resume: upload(1) }),

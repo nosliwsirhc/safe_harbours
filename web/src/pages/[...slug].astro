@@ -27,7 +27,8 @@ const page = preview ? await getPageForView(slug, true) : await getPublishedPage
 if (!page) return new Response('Page not found', { status: 404 });
 // A job page lives under /careers (pages/careers/[slug].astro). Not a permanent
 // move: the page stops being one if its job section is taken out.
-if (jobOf(page.blocks)) return Astro.redirect(`/careers/${slug}${preview ? '?preview=1' : ''}`, 302);
+// The query goes along: an ad's tracking tags, and the preview flag.
+if (jobOf(page.blocks)) return Astro.redirect(`/careers/${slug}${Astro.url.search}`, 302);
 ---
 <ThemeLayout name="landing" title={page.title || 'Safe Harbours'} description={page.description} noindex={page.noindex}>
   {page.blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}

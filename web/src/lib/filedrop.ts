@@ -364,6 +364,8 @@ interface Kind {
   emailTo: string;
   /** Where the alert goes when ALERT_TO is not set: whoever already gets these. */
   alertFallback: () => string;
+  /** What to do when the website's own email did not go either, if that differs from the failure's advice. */
+  todoWithoutEmail?: string;
   /** "enquiry" / "application". */
   noun: string;
 }
@@ -383,6 +385,8 @@ const APPLICATION: Kind = {
   intro: "A job application from the website's job form did not fully reach FileDrop.",
   emailTo: 'HR',
   alertFallback: hrTo,
+  todoWithoutEmail:
+    "Nobody has the résumé: HR's email did not go either. The applicant was told their application failed and asked to try again or email their résumé; if nothing arrives, contact them with the details below.",
   noun: 'application',
 };
 
@@ -407,7 +411,7 @@ async function alert(kind: Kind, failure: Failure, text: string, emailSent: Prom
     `${kind.intro}\n\n` +
     `What happened: ${failure.reason}\n` +
     `The email to ${kind.emailTo}: ${emailLine}\n\n` +
-    `What to do: ${failure.todo}\n\n` +
+    `What to do: ${sent === false && kind.todoWithoutEmail ? kind.todoWithoutEmail : failure.todo}\n\n` +
     `The ${kind.noun}:\n\n${text}`;
   const accepted = await sendEmail(apiKey, { to, subject: kind.subject, text: body }, kind.log);
   if (!accepted) console.error(`${kind.log} The alert was not sent.`);

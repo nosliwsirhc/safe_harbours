@@ -26,7 +26,8 @@ if (!page) return new Response('Page not found', { status: 404 });
 const job = jobOf(page.blocks);
 // A campaign page without a job section lives at /<address>: send it there
 // (the editor's preview follows when the section is taken out).
-if (!job) return Astro.redirect(`/${slug}${preview ? '?preview=1' : ''}`, 302);
+// The query goes along: an ad's tracking tags, and the preview flag.
+if (!job) return Astro.redirect(`/${slug}${Astro.url.search}`, 302);
 
 // What search engines are told about the job (none once it has closed).
 const posting = jobPostingSchema({
