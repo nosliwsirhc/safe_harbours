@@ -225,7 +225,7 @@ export function applicationBody(a: Applicant, resume: ResumeDeclaration | null):
   if (answers.settings.includes('other') && other) application.settingsOther = other;
   if (Object.keys(application).length > 0) data.application = application;
   // Which job: both a title and an https:// address, within FileDrop's limits, or nothing.
-  const title = a.job ? fileDropText(a.job.title).slice(0, MAX_TEXT) : '';
+  const title = a.job ? fileDropText(a.job.title).slice(0, MAX_TEXT).trimEnd() : '';
   const url = a.job ? fileDropText(a.job.url) : '';
   if (title && url.startsWith('https://') && url.length <= MAX_URL) data.job = { title, url };
   if (resume) data.resume = { fileName: resume.fileName, contentType: resume.contentType, contentLength: resume.contentLength, sha256: resume.sha256 };

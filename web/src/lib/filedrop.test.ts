@@ -81,7 +81,7 @@ describe('a job application to FileDrop', () => {
     const calls = stand([() => answer(201, { id: 'a1', resume: upload(1) }), () => new Response('', { status: 200 })]);
     await apply();
     const [post] = posts(calls);
-    expect(bodyOf(post)).toMatchObject({ type: 'enquiry.job_application', data: { first: 'Sam', job: { title: 'Child and Youth Worker' }, resume: { fileName: 'cv.pdf' } } });
+    expect(bodyOf(post)).toMatchObject({ type: 'enquiry.job_application', data: { first: 'Sam', job: { title: 'Child and Youth Worker', url: 'https://www.example.org/careers/child-and-youth-worker' }, resume: { fileName: 'cv.pdf' } } });
     const key = await importWebhookKey(KEY);
     expect(post.headers['webhook-signature']).toBe(await signWebhook(key, post.headers['webhook-id'], Number(post.headers['webhook-timestamp']), post.body as string));
     expect(puts(calls)).toHaveLength(1);
