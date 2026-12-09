@@ -1,7 +1,7 @@
 // /llms.txt: a plain-text guide to the site for AI agents (format: https://llmstxt.org).
 //
 // Built live from D1 on request, like sitemap.xml.ts, so it lists every published
-// article and open job as soon as an editor publishes it. It was a hand-written
+// article and open job (agents may keep a copy for up to an hour). It was a hand-written
 // file in public/ and fell behind: it named 12 of the 26 articles and no job.
 // Every list below degrades to empty on a D1 failure, so this never 500s.
 import type { APIRoute } from 'astro';
@@ -11,6 +11,7 @@ import { todayInOrg } from '../lib/dates';
 import { oneLine } from '../lib/form';
 import { openings } from '../lib/job-pages';
 import { listPublishedJobPages } from '../lib/landing-pages';
+import { isReservedSlug } from '../lib/reserved-slugs';
 
 export const prerender = false;
 
@@ -32,16 +33,21 @@ const MAIN_PAGES: [name: string, path: string, about: string][] = [
   ['Contact Us', '/contact-us', 'Phone, email, address, and a contact form.'],
 ];
 
-/** One markdown list line; brackets in the name would end the link text early. */
-function item(name: string, url: string, about = ''): string {
-  const text = oneLine(name, 200).replace(/[[\]]/g, '');
-  const note = oneLine(about, 300);
+/**
+ * One markdown list line. Brackets and backticks in the name would break the link
+ * text, and a trailing backslash would escape its closing bracket, so they go.
+ */
+function item(name: string, url: string, about = '', fallback = ''): string {
+  const clean = (v: string) => oneLine(v, 200).replace(/[[\]`]/g, '').trim().replace(/\\+$/, '').trim();
+  const text = clean(name) || clean(fallback) || url;
+  const note = oneLine(about, 300).trim();
   return `- [${text}](${url})${note ? `: ${note}` : ''}`;
 }
 
 export const GET: APIRoute = async () => {
   const [articles, jobPages] = await Promise.all([listArticles(), listPublishedJobPages()]);
-  const jobs = openings(jobPages, todayInOrg());
+  // As in the sitemap: a job page hidden from search engines stays out of this list too.
+  const jobs = openings(jobPages.filter((p) => !p.noindex && !isReservedSlug(p.slug)), todayInOrg());
 
   const lines = [
     `# ${site.name}`,
@@ -55,10 +61,10 @@ export const GET: APIRoute = async () => {
     ...MAIN_PAGES.map(([name, path, about]) => item(name, path === '/' ? `${origin}/` : `${origin}${path}`, about)),
   ];
   if (jobs.length > 0) {
-    lines.push('', '## Current openings', '', ...jobs.map((j) => item(j.title, `${origin}/careers/${j.slug}`, j.location)));
+    lines.push('', '## Current openings', '', ...jobs.map((j) => item(j.title, `${origin}/careers/${encodeURIComponent(j.slug)}`, j.location, j.slug)));
   }
   if (articles.length > 0) {
-    lines.push('', '## Resources & articles', '', ...articles.map((x) => item(x.title, `${origin}/resources/${x.slug}`, x.excerpt)));
+    lines.push('', '## Resources & articles', '', ...articles.map((x) => item(x.title, `${origin}/resources/${encodeURIComponent(x.slug)}`, x.excerpt, x.slug)));
   }
   lines.push(
     '',
