@@ -18,11 +18,11 @@ import { isReservedSlug } from '../../lib/reserved-slugs';
 import { jsonForScript } from '../../lib/script-json';
 
 const slug = Astro.params.slug ?? '';
-if (isReservedSlug(slug)) return new Response('Not found', { status: 404 });
+if (isReservedSlug(slug)) return Astro.rewrite('/404');
 
 const preview = Astro.url.searchParams.get('preview') === '1' && (await isAuthed(Astro.request));
 const page = preview ? await getPageForView(slug, true) : await getPublishedPageCached(slug);
-if (!page) return new Response('Page not found', { status: 404 });
+if (!page) return Astro.rewrite('/404');
 const job = jobOf(page.blocks);
 // A campaign page without a job section lives at /<address>: send it there
 // (the editor's preview follows when the section is taken out).

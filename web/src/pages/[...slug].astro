@@ -13,6 +13,7 @@ import ThemeLayout from '../layouts/ThemeLayout.astro';
 import BlockRenderer from '../components/BlockRenderer.astro';
 import { getPageForView, getPublishedPageCached } from '../lib/landing-pages';
 import { isReservedSlug } from '../lib/reserved-slugs';
+import { isProbe } from '../lib/not-found';
 import { isAuthed } from '../lib/admin';
 import { jobOf } from '../lib/job-pages';
 
@@ -20,11 +21,13 @@ const slug = Astro.params.slug ?? '';
 
 // Defence-in-depth: a DB page must never resolve on a real route, asset prefix,
 // or redirect alias even if one were somehow created with a reserved slug.
-if (isReservedSlug(slug)) return new Response('Not found', { status: 404 });
+// Not found: the designed page for a person, a plain answer for a bot (lib/not-found.ts).
+const notFound = () => (isProbe(slug) ? new Response('Not found', { status: 404 }) : Astro.rewrite('/404'));
+if (isReservedSlug(slug)) return notFound();
 
 const preview = Astro.url.searchParams.get('preview') === '1' && (await isAuthed(Astro.request));
 const page = preview ? await getPageForView(slug, true) : await getPublishedPageCached(slug);
-if (!page) return new Response('Page not found', { status: 404 });
+if (!page) return notFound();
 // A job page lives under /careers (pages/careers/[slug].astro). Not a permanent
 // move: the page stops being one if its job section is taken out.
 // The query goes along: an ad's tracking tags, and the preview flag.

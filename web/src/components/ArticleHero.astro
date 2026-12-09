@@ -1,10 +1,16 @@
 ---
-// Resource-article hero: a "Resources" breadcrumb + the article title over a
+// Resource-article hero: a "Resources" breadcrumb, the article title, and under
+// it the author and reading time (as the WordPress theme shows them), over a
 // background image, with the theme's decorative circle. The title is plain text
 // and is printed as text.
 import { bgImageSet } from '../lib/img';
-interface Props { title: string; image: string }
-const { title, image } = Astro.props;
+interface Props {
+  title: string;
+  image: string;
+  author: string;
+  minutes: number;
+}
+const { title, image, author, minutes } = Astro.props;
 ---
 <div class="page-hero blog">
   <div class="grid-container">
@@ -15,6 +21,18 @@ const { title, image } = Astro.props;
         <div class="content">
           <p class="lead"><a class="breadcrumb" href="/resources/">Resources</a></p>
           <h1 data-cms-field="title">{title}</h1>
+          <div class="page-hero__meta">
+            {author && (
+              <div class="page-hero__author">
+                <img src="/assets/theme/img/icons/author.svg" width="48" height="48" alt="" />
+                <span>{author}</span>
+              </div>
+            )}
+            <div class="page-hero__read-time">
+              <img src="/assets/theme/img/icons/clock.svg" width="14" height="14" alt="" />
+              <span>{minutes} min read</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

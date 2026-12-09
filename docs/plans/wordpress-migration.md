@@ -111,7 +111,7 @@ One pull request each.
    small wording differences are made by hand in the editing console. *(#64, merged)*
 4. Forms: the screening questions, and the copy to FileDrop (off until the
    owner sets FileDrop's key on the Worker). *(#65, merged)*
-5. Job pages and the application form, following FileDrop's rules for a job
+5. *(#66, merged)* Job pages and the application form, following FileDrop's rules for a job
    application and its résumé (its plan for job applicants, section 11): HR
    gets an email with the résumé attached (`HR_TO`, until it is set the enquiry
    mailbox); FileDrop gets the application, then the résumé at the one-time
@@ -121,7 +121,21 @@ One pull request each.
    to email a résumé. The WordPress job page comes over as an unpublished
    job page at the same address (`web/db/seed-job-pages.sql`), for the owner to
    check and publish.
-6. Tracking settings, the article layout, the feed and the "page not found" page.
+6. The article layout, the feed and the "page not found" page, as WordPress
+   now has them:
+   - an article shows its author and reading time under the title (worked out
+     at about 200 words a minute; WordPress shows a number typed in by hand,
+     9 minutes on all but one article), and a "Contents" list of its section
+     headings beside the text. The theme stylesheet's article rules were
+     synced from the live theme;
+   - `/feed` lists the 20 newest articles (RSS 2.0), linked from every page;
+   - an address that leads nowhere shows a "page not found" page with a way
+     home; a bot probing for files (`/wp-login.php`, `/.env`) or system paths
+     gets a plain answer, so the probes cost no database read;
+   - the footer's Instagram link is the live site's.
+
+   Tracking needs no code: the Google Ads and Trade Desk tags go inside Tag
+   Manager (decided above), set up there at go-live (step 7).
 7. The go-live checklist: deploys on, Cloudflare Access for editors, the
    spam-check keys, the tag ids, the final import, the domain. Also: list the
    deployed `redirects` table and re-enter any redirect saved before the strict
@@ -144,8 +158,9 @@ import lists any new ones it meets in its warnings.
 
 The comparison of the live site with this one (8 December 2026) also found
 addresses that WordPress answers and this site won't: its category and author
-pages, its feed and its sitemap files. Those go to `/resources` and
-`/sitemap.xml`; the job page keeps its address (step 5).
+pages, its feed and its sitemap files. The category and author pages go to
+`/resources`, the sitemap files to `/sitemap.xml`; the feed keeps its address
+(`/feed`, step 6) and the job page keeps its address (step 5).
 
 ## To do outside this repository
 

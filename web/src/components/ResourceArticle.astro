@@ -1,9 +1,11 @@
 ---
-// Resource-article body template: hero + prose (via <slot/>) + author/share
-// footer + related posts. Content comes from the resources collection — the
-// page renders <ResourceArticle …><Content/></ResourceArticle>. The prose lands
-// inside <article> so the theme's `.blog-single article h2/p/ul` styles apply.
+// Resource-article body template, laid out as the WordPress theme now lays it
+// out: hero (title, author, reading time), then a "Contents" list of the
+// article's section headings beside the prose, with the author and share links
+// under it, then related posts. The prose comes in through <slot/>, inside
+// .blog-single__content, where the theme's article styles apply.
 import { site } from '../data/site';
+import type { Heading } from '../lib/article-contents';
 import ArticleHero from './ArticleHero.astro';
 import AuthorCard from './AuthorCard.astro';
 import ShareLinks from './ShareLinks.astro';
@@ -13,24 +15,41 @@ interface Props {
   slug: string;
   title: string;
   heroImage: string;
+  author: string;
+  minutes: number;
+  headings: Heading[];
   related: string[];
 }
-const { slug, title, heroImage, related } = Astro.props;
+const { slug, title, heroImage, author, minutes, headings, related } = Astro.props;
 const shareUrl = `${site.url}/resources/${slug}/`;
+// A contents list of one entry leads nowhere: show it from two headings up.
+const contents = headings.length >= 2 ? headings : [];
 ---
-<ArticleHero title={title} image={heroImage} />
+<ArticleHero title={title} image={heroImage} author={author} minutes={minutes} />
 <section class="blog-single">
   <article>
     <div class="grid-container">
       <div class="grid-x">
-        <div class="cell large-11" data-cms-article-body><slot /></div>
-        <footer class="cell large-11">
-          <div class="wrap">
-            <strong class="author-card-title">Author</strong>
-            <AuthorCard />
-          </div>
-          <ShareLinks url={shareUrl} />
-        </footer>
+        {contents.length > 0 && (
+          <aside class="cell large-3 blog-toc">
+            <nav class="blog-toc__inner" aria-labelledby="blog-toc-title">
+              <p id="blog-toc-title" class="blog-toc__title">Contents</p>
+              <ol class="blog-toc__list">
+                {contents.map((h) => <li><a href={`#${h.id}`}>{h.text}</a></li>)}
+              </ol>
+            </nav>
+          </aside>
+        )}
+        <div class={`cell ${contents.length > 0 ? 'large-9' : 'large-11'} blog-single__body`}>
+          <div class="blog-single__content" data-cms-article-body><slot /></div>
+          <footer class="blog-single__footer">
+            <div class="author-card-wrap">
+              <strong class="author-card-title">Author</strong>
+              <AuthorCard />
+            </div>
+            <ShareLinks url={shareUrl} />
+          </footer>
+        </div>
       </div>
     </div>
   </article>

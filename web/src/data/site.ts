@@ -19,7 +19,7 @@ export const site = {
   },
   social: {
     facebook: 'https://www.facebook.com/profile.php?id=100081716174450',
-    instagram: 'https://www.instagram.com/safe_harbours/',
+    instagram: 'https://www.instagram.com/safeharbours/', // the live site's link (2026-12-08)
     linkedin: 'https://www.linkedin.com/company/safe-harbours-family-treatment-homes/',
   },
   // Sister agency (shares the Hamilton office).

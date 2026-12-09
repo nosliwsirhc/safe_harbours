@@ -87,9 +87,14 @@ request (and then cached at the edge, §7).
    header, footer, tags and the consent banner. Its `name` prop selects the
    `_mirror/<name>.meta.json` settings.
 
-Exceptions: `careers.astro` (captured markup plus a fixed "Current Openings" block),
+Exceptions: `careers.astro` (captured markup plus a "Current Openings" block),
 `resources.astro` and `resources/[slug].astro` (articles from the `articles`
-table), and `[...slug].astro` (campaign pages from the `pages` table).
+table; an article shows its author, reading time and a "Contents" list,
+`lib/article-contents.ts`), `[...slug].astro` and `careers/[slug].astro`
+(campaign and job pages from the `pages` table), `feed.ts` (the articles as an
+RSS feed at `/feed`) and `404.astro` (the "page not found" page; the page routes
+send a person there with `Astro.rewrite('/404')`, and `lib/not-found.ts` keeps
+bots probing for files on a plain answer).
 
 **A fresh database renders pages without their content.** Almost all page copy is
 in D1 (the careers page's marketing sections and a few fixed pieces of page
@@ -262,6 +267,9 @@ the token, global staleness is bounded by the 60 s TTL.
   plus the theme), already stripped of rules the captured pages did not use. Do
   not strip it again: content in the database can use classes that appear
   nowhere in the source.
+  The article rules (contents list, author and reading time, author card) and
+  the "page not found" rules were synced from the live theme in December 2026,
+  with the three-quarter column the article layout needs.
 - **`public/assets/a11y-overrides.css`** — our hand-authored CSS, loaded last.
 - **`src/styles/wp-inline-head.html`** — the WordPress inline `<head>` CSS.
 - **Linting:** `npm run lint:css` (stylelint) covers `a11y-overrides.css` and the

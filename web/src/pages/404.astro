@@ -1,0 +1,40 @@
+---
+// The "page not found" page, as the WordPress theme shows it (a large 404 and a
+// way home), with a few places a visitor may have been looking for. The page
+// routes send a person here with Astro.rewrite('/404'); lib/not-found.ts keeps
+// bots probing for files on the plain answer.
+export const prerender = false;
+
+import ThemeLayout from '../layouts/ThemeLayout.astro';
+
+const PLACES = [
+  { label: 'Become a Foster Parent', href: '/become-a-foster-parent' },
+  { label: 'Resources', href: '/resources' },
+  { label: 'Careers', href: '/careers' },
+  { label: 'Contact Us', href: '/contact-us' },
+];
+Astro.response.status = 404;
+---
+<ThemeLayout name="landing" title="Page not found | Safe Harbours" noindex>
+  <section class="default-404">
+    <div class="grid-container">
+      <div class="grid-x grid-padding-x align-center">
+        <div class="cell small-12 medium-6">
+          <h1>404</h1>
+          <p>The page you are looking for cannot be found.</p>
+          <a class="button" href="/">Back to home</a>
+          <p class="not-found__more">Or try one of these:</p>
+          <ul class="not-found__places">
+            {PLACES.map((p) => <li><a href={p.href}>{p.label}</a></li>)}
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</ThemeLayout>
+
+<style>
+  .not-found__more { margin: 2rem 0 0.5rem; }
+  .not-found__places { margin: 0 0 4rem; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; }
+  .not-found__places a { color: #c0392b; font-weight: 700; }
+</style>
