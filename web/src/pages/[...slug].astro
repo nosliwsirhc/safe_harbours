@@ -24,7 +24,7 @@ const slug = Astro.params.slug ?? '';
 // Not found: the designed page for a person, a plain answer for a bot
 // (lib/not-found.ts). A probe never looks anything up: no campaign address holds
 // a dot, so a file name can't be a page.
-if (isProbe(slug)) return new Response('Not found', { status: 404 });
+if (isProbe(slug, { atRoot: true })) return new Response('Not found', { status: 404 });
 if (isReservedSlug(slug)) return Astro.rewrite('/404');
 
 const preview = Astro.url.searchParams.get('preview') === '1' && (await isAuthed(Astro.request));

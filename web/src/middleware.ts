@@ -2,7 +2,7 @@ import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { publicCacheKey } from './lib/cache-key';
 import { lookupRedirect } from './lib/redirects';
-import { locationFor } from './lib/redirect-target';
+import { locationFor, normalizePath } from './lib/redirect-target';
 import { isAuthed } from './lib/admin';
 import { adminGateFor, carriesSignIn } from './lib/admin-gate';
 
@@ -63,7 +63,7 @@ async function handle(context: APIContext, next: MiddlewareNext): Promise<Respon
   // redirect takes effect within the cache window, not "never" for prior visitors.
   // Never for the "page not found" page itself: the page routes rewrite to /404,
   // and a redirect saved for it would send every missing address somewhere else.
-  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname !== '/404') {
+  if ((request.method === 'GET' || request.method === 'HEAD') && normalizePath(url.pathname) !== '/404') {
     const hit = await lookupRedirect(url.pathname);
     // A target that could not be followed safely (it would leave the site) is
     // skipped, and the request is handled as if there were no redirect.

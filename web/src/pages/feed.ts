@@ -5,7 +5,7 @@
 import type { APIRoute } from 'astro';
 import { escapeUTF8 } from 'entities';
 import { site } from '../data/site';
-import { listArticles } from '../lib/articles';
+import { listArticles, resourcesListing } from '../lib/articles';
 
 export const prerender = false;
 
@@ -18,10 +18,10 @@ const rfc822 = (d: Date) => (Number.isNaN(d.getTime()) ? '' : d.toUTCString());
 
 export const GET: APIRoute = async () => {
   const origin = site.url.replace(/\/$/, '');
-  const articles = (await listArticles())
-    // Only what the Resources page lists (an article with a list position, or
-    // the featured one): an editor hides an article by leaving its position blank.
-    .filter((a) => (a.indexOrder !== null || a.featured) && !Number.isNaN(a.date.getTime()))
+  // Only what the Resources page lists: an editor hides an article by leaving its list position blank.
+  const { featured, grid } = resourcesListing(await listArticles());
+  const articles = [...(featured ? [featured] : []), ...grid]
+    .filter((a) => !Number.isNaN(a.date.getTime()))
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .slice(0, MAX_ITEMS);
 

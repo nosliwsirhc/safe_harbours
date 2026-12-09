@@ -79,6 +79,11 @@ describe('what an editor may enter for a redirect', () => {
     expect(read('/contact-us-old', '/contact-us').ok).toBe(true);
   });
 
+  it('refuses the "page not found" page as an old address: every missing address goes through it', () => {
+    for (const from of ['/404', '/404/']) expect(refused(from, '/our-story'), from).toBe(true);
+    expect(read('/404-error-old', '/our-story').ok).toBe(true);
+  });
+
   it('refuses a target of two slashes instead of quietly making it the home page', () => {
     for (const to of ['//', '//?x=1', '//#top']) expect(refused('/old', to), to).toBe(true);
     expect(refused('//', '/new')).toBe(true);

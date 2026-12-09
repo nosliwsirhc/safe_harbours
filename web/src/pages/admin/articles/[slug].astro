@@ -268,7 +268,17 @@ const previewSrc = `/resources/${slug}?preview=1`;
       } catch { setState('error'); showError(); return false; }
     }
     const schedule = (fn) => { clearTimeout(timer); timer = setTimeout(fn, 800); };
-    const saveAndReload = () => { setState('saving'); schedule(async () => { if (await save()) preview.contentWindow.location.reload(); }); };
+    // Every save goes through flush, after the same short pause. A reload asked
+    // for (a heading or the author changed) stays asked for until a save
+    // succeeds, so the next keystroke's save can't cancel it.
+    let reloadDue = false;
+    const flush = async () => {
+      const reload = reloadDue;
+      reloadDue = false;
+      if (await save()) { if (reload) preview.contentWindow.location.reload(); }
+      else if (reload) reloadDue = true;
+    };
+    const saveAndReload = () => { setState('saving'); reloadDue = true; schedule(flush); };
 
     // Patch the preview in place for the two fields visible on the article page
     // (title + body); other fields aren't shown there, so just save.
@@ -283,12 +293,14 @@ const previewSrc = `/resources/${slug}?preview=1`;
     // linking to ids the page gives them. Patching the body in place would drop
     // those ids, and a new, removed or renamed heading changes the list, so:
     // headings changed → save and reload; otherwise patch, keeping the ids.
+    // A heading's words as the page reads them (a line break is a space).
+    const headingWords = (h) => { h.querySelectorAll('br').forEach((br) => br.replaceWith(' ')); return h.textContent.replace(/\s+/g, ' ').trim(); };
     const headingsOf = (html) =>
-      [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2')].map((h) => h.textContent.trim()).filter(Boolean).join('\n');
+      [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2')].map(headingWords).filter(Boolean).join('\n');
     let lastHeadings = headingsOf(document.getElementById('f-body').value);
     function patchBody(value) {
       let doc; try { doc = preview.contentDocument; } catch { return false; }
-      const ids = doc ? [...doc.querySelectorAll('[data-cms-article-body] h2[id]')].map((h) => h.id) : [];
+      const ids = doc ? [...doc.querySelectorAll('[data-cms-article-body] h2[id]')].filter((h) => h.textContent.trim()).map((h) => h.id) : [];
       if (!patchPreview('[data-cms-article-body]', value, true)) return false;
       const headings = [...doc.querySelectorAll('[data-cms-article-body] h2')].filter((h) => h.textContent.trim());
       headings.forEach((h, i) => { if (ids[i]) h.id = ids[i]; });
@@ -296,17 +308,19 @@ const previewSrc = `/resources/${slug}?preview=1`;
     }
     form.addEventListener('input', (e) => {
       setState('saving');
-      if (e.target.id === 'f-title') { patchPreview('[data-cms-field="title"]', e.target.value, false) ? schedule(save) : saveAndReload(); }
+      if (e.target.id === 'f-title') { patchPreview('[data-cms-field="title"]', e.target.value, false) ? schedule(flush) : saveAndReload(); }
       else if (e.target.id === 'f-body') {
         const now = headingsOf(e.target.value);
         if (now !== lastHeadings) { lastHeadings = now; saveAndReload(); }
-        else patchBody(e.target.value) ? schedule(save) : saveAndReload();
+        // While a reload is due the preview is about to be redrawn: just save.
+        else if (reloadDue) schedule(flush);
+        else patchBody(e.target.value) ? schedule(flush) : saveAndReload();
       }
       // The author shows under the title: save, then show it.
       else if (e.target.id === 'f-author') saveAndReload();
-      else schedule(save);
+      else schedule(flush);
     });
-    form.addEventListener('change', () => { setState('saving'); schedule(save); });
+    form.addEventListener('change', () => { setState('saving'); schedule(flush); });
 
     // Image uploads (hero + thumbnail): resize via the Worker, store the URL.
     for (const wrap of document.querySelectorAll('[data-img]')) {
@@ -331,7 +345,8 @@ const previewSrc = `/resources/${slug}?preview=1`;
       });
     }
 
-    document.getElementById('retry').addEventListener('click', () => { if (lastSave) lastSave(); });
+    // Through flush, so a preview reload the failed save was carrying still happens.
+    document.getElementById('retry').addEventListener('click', () => { if (lastSave) void flush(); });
     publishBtn.addEventListener('click', async () => {
       publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
       try {
