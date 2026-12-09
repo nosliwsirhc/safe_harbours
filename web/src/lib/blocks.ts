@@ -20,12 +20,13 @@ import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
  *   rich     formatted text (the editor) → the allowed tags (lib/sanitize.ts)
  *   url      a link address              → http(s), mailto, tel, or a site path; with `hosts`, https on those sites only
  *   toggle   on / off                    → true or false
+ *   date     a day (the browser's date box) → YYYY-MM-DD, or '' when blank or not a real day
  *   select   one of `opts`               → one of `opts`
  *   image    an uploaded picture         → the uploader's fields, site paths only
  *   bgimage  an uploaded background      → url('/…') only
  *   repeater a list of items             → each item cleaned by `item`
  */
-export type FieldType = 'plain' | 'text' | 'rich' | 'url' | 'toggle' | 'select' | 'image' | 'bgimage' | 'repeater';
+export type FieldType = 'plain' | 'text' | 'rich' | 'url' | 'toggle' | 'date' | 'select' | 'image' | 'bgimage' | 'repeater';
 
 export interface FieldSpec {
   /** Field name in the stored JSON. */
@@ -56,6 +57,21 @@ export interface BlockSpec {
   /** Shown in the editor but not editable there (a layout the form cannot represent). */
   locked?: boolean;
 }
+
+/** What a job is: the values are Google's employment types, comma-separated (lib/job-pages.ts). */
+export const EMPLOYMENT_TYPES: [string, string][] = [
+  ['FULL_TIME,PART_TIME', 'Full-time and part-time'],
+  ['FULL_TIME', 'Full-time'],
+  ['PART_TIME', 'Part-time'],
+  ['CONTRACTOR', 'Contract'],
+  ['TEMPORARY', 'Temporary'],
+];
+
+/** What the pay figures are per: the values are Google's units. */
+export const PAY_UNITS: [string, string][] = [
+  ['HOUR', 'an hour'],
+  ['YEAR', 'a year'],
+];
 
 const CARD_STYLES: [string, string][] = [
   ['navy', 'Navy'],
@@ -356,6 +372,36 @@ export const BLOCK_SPECS = {
     ],
     defaults: { eyebrow: '', heading: 'New heading', body: '<p></p>', label: '', href: '', bg: '' },
   },
+  // A job: its details at the top of the page, and the application form beside
+  // them. A campaign page with this section is a job page: it lives at
+  // /careers/<address> and is listed under Current Openings (lib/job-pages.ts).
+  jobApplication: {
+    label: 'Job details and application form',
+    fields: [
+      { n: 'title', t: 'plain', l: 'Job title' },
+      { n: 'intro', t: 'rich', l: 'Intro text' },
+      { n: 'city', t: 'plain', l: 'Town or city (in Ontario)' },
+      { n: 'employment', t: 'select', l: 'Full-time or part-time', opts: EMPLOYMENT_TYPES },
+      { n: 'payFrom', t: 'plain', l: 'Pay from (dollars, for example 24)' },
+      { n: 'payTo', t: 'plain', l: 'Pay up to (dollars, optional)' },
+      { n: 'payPer', t: 'select', l: 'Pay is', opts: PAY_UNITS },
+      { n: 'posted', t: 'date', l: 'Date posted (Google lists the job only with this)' },
+      { n: 'closes', t: 'date', l: 'Applications close after (optional)' },
+      { n: 'bg', t: 'bgimage', l: 'Background photo (optional)' },
+    ],
+    defaults: {
+      title: 'Job title',
+      intro: '<p></p>',
+      city: 'Hamilton',
+      employment: 'FULL_TIME,PART_TIME',
+      payFrom: '',
+      payTo: '',
+      payPer: 'HOUR',
+      posted: '',
+      closes: '',
+      bg: '',
+    },
+  },
   // Older sections whose content is free-form layout markup. The form cannot
   // represent it, so the editor shows the section but offers no fields: every
   // value in it is a layout setting, kept only while it matches what is stored.
@@ -516,6 +562,15 @@ function cleanUrl(v: string, hosts: string[] | undefined): string {
   }
 }
 
+/** A day as YYYY-MM-DD, or '' when it is blank or not a real day (2026-02-30). */
+export function cleanDate(v: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d ? m[0] : '';
+}
+
 function cleanValue(field: FieldSpec, v: unknown): unknown {
   switch (field.t) {
     case 'plain':
@@ -527,6 +582,8 @@ function cleanValue(field: FieldSpec, v: unknown): unknown {
       return typeof v === 'string' ? cleanUrl(v, field.hosts) : '';
     case 'toggle':
       return v === true;
+    case 'date':
+      return typeof v === 'string' ? cleanDate(v) : '';
     case 'select': {
       const values = (field.opts ?? []).map((o) => o[0]);
       return typeof v === 'string' && values.includes(v) ? v : (values[0] ?? '');

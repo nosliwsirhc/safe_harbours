@@ -80,6 +80,8 @@ All on 2026-12-08, in his words or as the option he chose.
 | The careers page | "Hand-written pages now, Indeed later": job pages written in the editing console, each with the application form. Indeed has no official widget; its developer access is free but needs an approved partner application, which the owner may make. |
 | Foster-parent screening questions | "Accept, and pass the answers on". Nobody is turned away by the form; the answers go in the email and to FileDrop. |
 | Job application screening (diploma, experience) | "Accept, pass the answers on". |
+| How a job page is made | "Yes, campaign page + section": a job page is a campaign page with a "Job details and application form" section. No new table. It lives at `/careers/<address>` and lists itself under Current Openings while it is open. |
+| The job form before FileDrop is ready | "Form hidden until FileDrop": until FileDrop's key and address are set on the Worker, a job page says to email a résumé instead. |
 | Cookie notice | "Keep the notice: ask first". Tracking starts only after a visitor accepts. (WordPress shows no notice.) Note for step 6: Tag Manager itself loads before consent, with Google's consent mode set to "denied"; a tag that is not Google's (the Trade Desk pixel) must be set in Tag Manager to fire only on the site's `consent_granted` event. |
 | Deploys | "Leave deploys off for now". |
 
@@ -108,9 +110,14 @@ One pull request each.
 3. The article import (`web/import/`, see `web/db/README.md`). The pages'
    small wording differences are made by hand in the editing console. *(#64, merged)*
 4. Forms: the screening questions, and the copy to FileDrop (off until the
-   owner sets FileDrop's key on the Worker).
-5. Job pages and the application form. Waits on FileDrop's rules for a job
-   application and its résumé.
+   owner sets FileDrop's key on the Worker). *(#65, merged)*
+5. Job pages and the application form, following FileDrop's rules for a job
+   application and its résumé (its plan for job applicants, section 11): HR
+   gets an email with the résumé attached (`HR_TO`, until it is set the enquiry
+   mailbox); FileDrop gets the application, then the résumé at the one-time
+   address it answers with. The WordPress job page comes over as an unpublished
+   job page at the same address (`web/db/seed-job-pages.sql`), for the owner to
+   check and publish.
 6. Tracking settings, the article layout, the feed and the "page not found" page.
 7. The go-live checklist: deploys on, Cloudflare Access for editors, the
    spam-check keys, the tag ids, the final import, the domain. Also: list the
@@ -133,7 +140,7 @@ import lists any new ones it meets in its warnings.
 The comparison of the live site with this one (8 December 2026) also found
 addresses that WordPress answers and this site won't: its category and author
 pages, its feed and its sitemap files. Those go to `/resources` and
-`/sitemap.xml`; the job page waits on step 5.
+`/sitemap.xml`; the job page keeps its address (step 5).
 
 ## To do outside this repository
 

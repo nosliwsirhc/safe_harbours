@@ -67,7 +67,7 @@ export const STATIC_REDIRECT_SOURCES: ReadonlySet<string> = new Set(['home', 'co
 // A campaign slug under any of these is reserved no matter how deep it goes.
 const RESERVED_PREFIXES = new Set([
   ...SYSTEM_PREFIXES,
-  'careers', // the careers page; addresses under it are kept for the planned job pages
+  'careers', // the careers page; addresses under it are job pages (pages/careers/[slug].astro)
   'resources', // articles dynamic route tree
 ]);
 

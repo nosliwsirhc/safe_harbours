@@ -185,6 +185,7 @@
     if (f.t === 'text') return `<label class="mini">${f.l}</label><textarea class="field" rows="3" ${attr}="${f.n}">${esc(v)}</textarea>`;
     if (f.t === 'rich') return `<label class="mini">${f.l}</label><div class="rt" data-rt-label="${esc(f.l)}"><div class="rt-toolbar" role="toolbar" aria-label="Text formatting"><button type="button" data-rt="bold" aria-label="Bold" aria-pressed="false"><b>B</b></button><button type="button" data-rt="italic" aria-label="Italic" aria-pressed="false"><i>I</i></button><button type="button" data-rt="link" aria-label="Add link">Link</button>${f.lists ? '<button type="button" data-rt="ul" aria-label="Bullet list">•</button>' : ''}</div><div class="rt-editor"></div><input type="hidden" class="rt-value" ${attr}="${f.n}" value="${esc(v)}"></div>`;
     if (f.t === 'toggle') return `<label class="rev"><input type="checkbox" ${attr}="${f.n}" ${v ? 'checked' : ''}> ${f.l}</label>`;
+    if (f.t === 'date') return `<label class="mini">${f.l}</label><input class="field" type="date" ${attr}="${f.n}" value="${esc(v)}">`;
     if (f.t === 'select') return `<label class="mini">${f.l}</label><select class="kind" ${attr}="${f.n}">${f.opts.map((o) => `<option value="${o[0]}" ${v === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
     if (f.t === 'image') { const thumb = (v && (v.src || v.jpg)) || ''; return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-imgval" ${attr}="${f.n}" value="${esc(JSON.stringify(v || {}))}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
     if (f.t === 'bgimage') { const thumb = bgUrl(v); return `<label class="mini">${f.l}</label><div class="zz-image"><img class="zz-thumb" src="${esc(thumb)}" alt="" ${thumb ? '' : 'hidden'}><input type="hidden" class="zz-bgval" ${attr}="${f.n}" value="${esc(v || '')}"><button type="button" class="btn btn--ghost zz-upload">Upload image…</button><span class="zz-upmsg muted"></span><input type="file" class="zz-file" accept="image/jpeg,image/png" hidden></div>`; }
@@ -235,7 +236,7 @@
     if (!config.numbered) return;
     cards().forEach((li, i) => { const n = li.querySelector('.zz-num'); if (n) n.textContent = 'Step ' + (i + 1); });
   }
-  // Read one field's value off its input (plain/rich/select/bgimage → string,
+  // Read one field's value off its input (plain/rich/select/date/bgimage → string,
   // toggle → bool, image → parsed ZigImage). `sel` is data-field or data-subfield.
   function readField(scope, f, sel) {
     const el = scope.querySelector(`[${sel}="${f.n}"]`);

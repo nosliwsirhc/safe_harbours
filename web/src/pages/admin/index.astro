@@ -10,10 +10,10 @@ import { EDITABLE_PAGES } from '../../lib/pages';
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
 
 // Pages that cannot be edited here yet (shown greyed so the list feels complete).
-// Careers is fixed text in code until job pages are added to this console
-// (docs/plans/wordpress-migration.md).
+// The careers page's own text is fixed in code; its openings are job pages,
+// which are campaign pages (lib/job-pages.ts).
 const MANAGED_ELSEWHERE = [
-  { name: 'Careers', where: 'Fixed text for now. Job pages are coming.' },
+  { name: 'Careers', where: 'Its text is fixed for now. Jobs are campaign pages: add a “Job details and application form” section.' },
 ];
 ---
 <AdminLayout title="Pages" active="pages">

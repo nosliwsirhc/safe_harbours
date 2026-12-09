@@ -12,6 +12,7 @@ import { isAuthed } from '../../../lib/admin';
 import { getPageForEditing, hasUnpublishedChanges, type Page } from '../../../lib/landing-pages';
 import { ALL_KINDS } from '../../../lib/pages';
 import { specsForEditor } from '../../../lib/blocks';
+import { jobOf } from '../../../lib/job-pages';
 import { jsonForScript } from '../../../lib/script-json';
 import { notLoaded } from '../../../lib/admin-load-error';
 import '../../../styles/admin-editor.css';
@@ -30,10 +31,13 @@ try {
 if (!page) return Astro.redirect('/admin/pages');
 
 const unpublished = await hasUnpublishedChanges(slug);
-const previewSrc = `/${slug}?preview=1`;
+// A job page lives under /careers (lib/job-pages.ts).
+const path = jobOf(page.blocks) ? `/careers/${slug}` : `/${slug}`;
+const previewSrc = `${path}?preview=1`;
 
-// Campaign pages get the full general-purpose palette plus a lead-capture hero.
-const palette = [...ALL_KINDS, 'heroForm'];
+// Campaign pages get the full general-purpose palette plus a lead-capture hero,
+// and the job section that makes the page a job page.
+const palette = [...ALL_KINDS, 'heroForm', 'jobApplication'];
 const composerConfig = {
   config: { palette, single: null, numbered: false, addLabel: null },
   specs: specsForEditor(),
@@ -64,7 +68,7 @@ const composerConfig = {
       </p>
 
       <div class="meta-panel">
-        <p class="meta-url">Web address: <code>/{slug}</code></p>
+        <p class="meta-url">Web address: <code>{path}</code></p>
         <label class="meta-field">
           <span class="meta-label">Page title <span class="muted">(shown in the browser tab &amp; search results)</span></span>
           <input class="field" type="text" data-page-meta="title" value={page.title} maxlength="200" />
@@ -105,7 +109,7 @@ const composerConfig = {
             <button type="button" data-vp="tablet" aria-pressed="false" title="Tablet">Tablet</button>
             <button type="button" data-vp="mobile" aria-pressed="false" title="Mobile">Mobile</button>
           </div>
-          <a href={`/${slug}`} target="_blank" rel="noopener">Open ↗</a>
+          <a href={path} target="_blank" rel="noopener">Open ↗</a>
         </div>
       </div>
       <iframe id="preview" src={previewSrc} title={`Preview of ${page.title || slug}`}></iframe>

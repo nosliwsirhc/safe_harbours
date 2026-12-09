@@ -185,6 +185,8 @@ a.button-secondary {
 .sh-form input[type='text'],
 .sh-form input[type='email'],
 .sh-form input[type='tel'],
+.sh-form input[type='number'],
+.sh-form input[type='file'],
 .sh-form textarea,
 .sh-form select {
   width: 100%;
@@ -246,6 +248,13 @@ a.button-secondary {
 .sh-form .sh-choice > label { display: inline-flex; align-items: center; gap: 6px; margin-right: 20px; font-size: 1rem; color: #394254; cursor: pointer; }
 .sh-form .sh-choice input[type='radio'] { width: 18px; height: 18px; margin: 0; accent-color: #f78f8c; }
 .sh-form .sh-field--err.sh-choice > legend { color: #c0392b; }
+
+/* Tick boxes (the job form): one per line, the box beside the first line of its text. */
+.sh-form .sh-choice--list > label { display: flex; align-items: flex-start; margin: 0 0 6px; line-height: 1.4; }
+.sh-form .sh-choice input[type='checkbox'] { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: #f78f8c; }
+
+/* A line of help under a field (the résumé's file types). */
+.sh-form .sh-hint { display: block; margin-top: 5px; font-size: 0.85rem; color: #5a6272; }
 
 /* visually-hidden honeypot */
 .sh-form .sh-hp { position: absolute !important; left: -9999px !important; width: 1px; height: 1px; overflow: hidden; }

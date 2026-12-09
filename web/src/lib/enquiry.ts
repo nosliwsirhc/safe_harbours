@@ -52,7 +52,11 @@ export function readScreening(data: Record<string, unknown>): Screening {
 
 export const isFosterParentEnquiry = (e: Enquiry): boolean => e.role === FOSTER_PARENT_ROLE;
 
-const answerText = (a: boolean | null) => (a === true ? 'Yes' : a === false ? 'No' : 'Not answered');
+/** A yes/no answer as the team's email shows it. */
+export const answerText = (a: boolean | null): string => (a === true ? 'Yes' : a === false ? 'No' : 'Not answered');
+
+/** A text field as FileDrop takes it: trimmed, without the NUL character (which nobody types and FileDrop refuses). '' = not given. */
+export const fileDropText = (value: string): string => value.split(String.fromCharCode(0)).join('').trim();
 
 /**
  * The screening answers for the team's email, empty unless it is a foster-parent
@@ -73,7 +77,7 @@ export function screeningRows(e: Enquiry): { label: string; question: string; va
 export function fileDropBody(e: Enquiry): string {
   const data: Record<string, unknown> = {};
   for (const key of ['first', 'last', 'email', 'phone', 'region', 'role', 'message'] as const) {
-    const value = e[key].split(String.fromCharCode(0)).join('').trim();
+    const value = fileDropText(e[key]);
     if (value) data[key] = value;
   }
   if (isFosterParentEnquiry(e)) {

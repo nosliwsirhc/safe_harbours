@@ -1,5 +1,5 @@
 /* Drives the site's clean forms (form.sh-form). Each form declares its target
-   via data-endpoint (/api/subscribe or /api/contact), a success message via
+   via data-endpoint (/api/subscribe, /api/contact or /api/apply), a success message via
    data-success, and uses semantic field names (name, first, last, email, phone,
    msg, city). This REPLACES the old Gravity Forms "bridge": there is no input_N
    mapping and no per-form special-casing — the markup is real, so the script is
@@ -8,8 +8,9 @@
    Responsibilities:
    1) render the Cloudflare Turnstile widgets with our site key
       (window.__TS_KEY, injected by ThemeLayout so it matches the Worker secret),
-   2) format/validate input, POST JSON to the form's endpoint, show inline field
-      errors + an inline success state,
+   2) format/validate input, POST JSON to the form's endpoint (or, for a form
+      marked data-multipart, the whole form with its file: the job form), show
+      inline field errors + an inline success state,
    3) keep the scroll-to-play behaviour for mirrored autoplay videos. */
 (function () {
   // The widget's site key. ThemeLayout sets it (in local development, to
@@ -23,6 +24,17 @@
   function isValidEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '')); }
   function digits(s) { return String(s || '').replace(/\D/g, ''); }
   function isValidPhone(s) { return digits(s).length === 10; }
+  // A file box's limits come from the markup: data-max-bytes and the endings in `accept`.
+  function fileProblem(el) {
+    var f = el.files && el.files[0];
+    if (!f) return '';
+    var max = Number(el.getAttribute('data-max-bytes')) || 0;
+    var endings = String(el.getAttribute('accept') || '').split(',').filter(function (a) { return a.charAt(0) === '.'; });
+    var name = String(f.name || '').toLowerCase();
+    var okEnding = !endings.length || endings.some(function (e) { return name.slice(-e.length) === e.toLowerCase(); });
+    if (!okEnding || f.size === 0 || (max && f.size > max)) return el.getAttribute('data-err') || 'This file can\u2019t be sent.';
+    return '';
+  }
   function formatPhone(v) {
     var d = digits(v).slice(0, 10);
     if (d.length > 6) return '(' + d.slice(0, 3) + ') ' + d.slice(3, 6) + '-' + d.slice(6);
@@ -76,8 +88,16 @@
         }
         continue;
       }
+      // A tick box: required means ticked.
+      if (el.type === 'checkbox') {
+        if (el.hasAttribute('required') && !el.checked) errs.push({ el: el, msg: 'Required' });
+        continue;
+      }
       var v = String(el.value || '').trim();
       if (el.hasAttribute('required') && !v) { errs.push({ el: el, msg: 'Required' }); continue; }
+      if (el.type === 'file') { var fp = fileProblem(el); if (fp) errs.push({ el: el, msg: fp }); continue; }
+      // A number box checks its own min, max and step.
+      if (v && el.type === 'number' && el.validity && !el.validity.valid) { errs.push({ el: el, msg: el.getAttribute('data-err') || 'Enter a number' }); continue; }
       if (v && (el.type === 'email' || el.name === 'email') && !isValidEmail(v)) { errs.push({ el: el, msg: 'Enter a valid email address' }); continue; }
       if (v && (el.type === 'tel' || el.name === 'phone') && !isValidPhone(v)) { errs.push({ el: el, msg: 'Enter a 10-digit phone number' }); continue; }
     }
@@ -85,6 +105,13 @@
   }
 
   function buildPayload(form, token) {
+    // The job form: every field as the browser sends a form, with its file.
+    if (form.hasAttribute('data-multipart')) {
+      var fd = new FormData(form);
+      fd.delete('cf-turnstile-response');
+      fd.set('token', token);
+      return fd;
+    }
     var get = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? String(el.value || '').trim() : ''; };
     var hpEl = form.querySelector('[name="company"], [name="hp"]');
     var hp = hpEl ? String(hpEl.value || '').trim() : '';
@@ -176,22 +203,22 @@
       var okMsg = form.getAttribute('data-success') || 'Thanks — we got it.';
       if (submitBtn) submitBtn.disabled = true;
       try {
-        var res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        // FormData sets its own content type (with the boundary between its parts).
+        var res = await fetch(endpoint, payload instanceof FormData
+          ? { method: 'POST', body: payload }
+          : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
         var data = await res.json().catch(function () { return {}; });
         if (res.ok && data.ok) {
           // Conversion event → dataLayer (GTM owns conversions; dataLayer.push
           // catches AJAX submits GTM can't see on its own — gtag is a fallback for
           // non-GTM setups). The event NAME is per-form configurable via
-          // window.__SH_FORM_CONV (injected by ThemeLayout), defaulting to the old
-          // generate_lead so unconfigured forms behave exactly as before.
+          // window.__SH_FORM_CONV (injected by ThemeLayout), defaulting to the
+          // form's data-event (the job form's: an application is not a lead),
+          // else the old generate_lead so other forms behave exactly as before.
           var formKey = form.getAttribute('data-role') || form.getAttribute('data-source') || '';
           var formSource = form.getAttribute('data-source') || '';
           var conv = (window.__SH_FORM_CONV || {})[formKey] || {};
-          var eventName = conv.event || 'generate_lead';
+          var eventName = conv.event || form.getAttribute('data-event') || 'generate_lead';
           window.dataLayer = window.dataLayer || [];
           window.dataLayer.push({ event: eventName, form_id: formKey, form_location: location.pathname, form_source: formSource });
           if (window.gtag) window.gtag('event', eventName, { form_id: formKey, form_location: location.pathname, form_source: formSource });
