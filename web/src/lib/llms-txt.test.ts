@@ -4,7 +4,8 @@ import { llmsItem, llmsTxt } from './llms-txt';
 import { staticPagePath } from './sitemap';
 
 const ORIGIN = 'https://www.safeharbours.ca';
-const TODAY = '2026-12-09';
+// Not today's date, so a test fails if llmsTxt reads the clock instead of `today`.
+const TODAY = '2026-06-01';
 
 const jobPage = (slug: string, job: object, noindex = false) => ({
   slug,
@@ -54,11 +55,17 @@ describe('llms.txt', () => {
   it('lists open jobs only: not closed ones, ones hidden from search, or reserved addresses', () => {
     const txt = llmsTxt({
       articles: [],
-      jobPages: [jobPage('cyw', {}), jobPage('closed', { closes: '2026-12-01' }), jobPage('hidden', {}, true), jobPage('admin', {})],
+      jobPages: [jobPage('cyw', {}), jobPage('last-day', { closes: TODAY }), jobPage('closed', { closes: '2026-05-31' }), jobPage('hidden', {}, true), jobPage('admin', {})],
       today: TODAY,
     });
     expect(txt).toContain(`- [Child and Youth Worker](${ORIGIN}/careers/cyw): Hamilton, ON`);
+    expect(txt).toContain(`${ORIGIN}/careers/last-day`); // open through its closing day
     for (const slug of ['closed', 'hidden', 'admin']) expect(txt).not.toContain(`/careers/${slug}`);
+  });
+
+  it('leaves out the openings section when every job is closed or hidden', () => {
+    const txt = llmsTxt({ articles: [], jobPages: [jobPage('closed', { closes: '2026-05-31' }), jobPage('hidden', {}, true)], today: TODAY });
+    expect(headings(txt)).not.toContain('## Current openings');
   });
 
   it('keeps every item on one line, whatever the title or excerpt holds', () => {
