@@ -6,19 +6,11 @@ import { checkTurnstile } from '../../lib/turnstile';
 import { json } from '../../lib/json-response';
 import { workerSetting } from '../../lib/worker-env';
 import { MAX_MESSAGE, MAX_TEXT, isFosterParentEnquiry, readScreening, screeningRows, type Enquiry } from '../../lib/enquiry';
-import { forwardToFileDrop, type KeepAlive } from '../../lib/filedrop';
+import { forwardToFileDrop, keepAliveFrom } from '../../lib/filedrop';
 import { contactTo, resendApiKey, sendEmail } from '../../lib/resend';
 
 // On-demand: runs as a Cloudflare Worker route, not prerendered.
 export const prerender = false;
-
-// The Worker's ctx.waitUntil, which keeps work running after the reply. The
-// Cloudflare adapter puts the Worker's context on `locals.cfContext`.
-function keepAlive(locals: unknown): KeepAlive | undefined {
-  const ctx = (locals as { cfContext?: { waitUntil?: (work: Promise<unknown>) => void } }).cfContext;
-  const waitUntil = ctx?.waitUntil?.bind(ctx);
-  return waitUntil ? (work) => { waitUntil(work); } : undefined;
-}
 
 export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
 
@@ -120,7 +112,7 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
         '[contact]',
       )
     : Promise.resolve(false);
-  forwardToFileDrop(keepAlive(locals), enquiry, text, emailSent);
+  forwardToFileDrop(keepAliveFrom(locals), enquiry, text, emailSent);
 
   // FileDrop has been handed the enquiry above, with or without the email.
   if (!apiKey) {

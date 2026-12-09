@@ -5,6 +5,7 @@
 // wrapped so a page can never 500 (null/empty on any error);
 // the `…Strict` reads, the writes and the delete report a failure.
 import { db, requireDb } from './db';
+import { JOB_KIND } from './job-pages';
 
 export type State = 'draft' | 'published';
 
@@ -31,6 +32,8 @@ export interface AdminPage {
   hasDraft: boolean;
   noindex: boolean;
   inNav: boolean;
+  /** A job page (it has a job section), served at /careers/<slug>. */
+  job: boolean;
 }
 
 interface Row {
@@ -43,6 +46,11 @@ interface Row {
 }
 
 const COLS = 'slug, title, description, blocks, noindex, in_nav';
+
+// A page's sections are stored as JSON.stringify([{kind, body}, …]), so a page
+// with a job section holds exactly this text (a section's own data is inside its
+// quoted `body`, where quotes are escaped, so it cannot produce it).
+const JOB_SECTION = `"kind":${JSON.stringify(JOB_KIND)}`;
 
 /** The page's sections from its stored JSON. Throws if that JSON is not a list of sections. */
 function parseBlocks(s: string): PageBlock[] {
@@ -133,32 +141,58 @@ export async function listAdminPagesStrict(): Promise<AdminPage[]> {
   const d = requireDb();
   // 'published' before 'draft' so the draft's title and settings (the latest edit) show.
   const { results } = await d
-    .prepare('SELECT slug, state, title, noindex, in_nav FROM pages ORDER BY state DESC')
-    .all<{ slug: string; state: string; title: string; noindex: number; in_nav: number }>();
+    .prepare('SELECT slug, state, title, noindex, in_nav, instr(blocks, ?) > 0 AS job FROM pages ORDER BY state DESC')
+    .bind(JOB_SECTION)
+    .all<{ slug: string; state: string; title: string; noindex: number; in_nav: number; job: number }>();
   const map = new Map<string, AdminPage>();
   for (const r of results) {
-    const cur: AdminPage = map.get(r.slug) ?? { slug: r.slug, title: '', published: false, hasDraft: false, noindex: true, inNav: false };
+    const cur: AdminPage = map.get(r.slug) ?? { slug: r.slug, title: '', published: false, hasDraft: false, noindex: true, inNav: false, job: false };
     if (r.state === 'published') cur.published = true;
     if (r.state === 'draft') cur.hasDraft = true;
     cur.title = r.title;
     cur.noindex = r.noindex === 1;
     cur.inNav = r.in_nav === 1;
+    cur.job = r.job === 1;
     map.set(r.slug, cur);
   }
   return [...map.values()].sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
 /**
- * The live campaign pages that search engines may list, for the sitemap. Reads
- * the published rows only: a draft's "hide from search" setting is not live
- * until it is published. Empty on any error, so the sitemap never fails.
+ * The live campaign pages that search engines may list, for the sitemap, and
+ * whether each is a job page (served under /careers). Reads the published rows
+ * only: a draft's "hide from search" setting is not live until it is published.
+ * Empty on any error, so the sitemap never fails.
  */
-export async function listIndexablePublishedSlugs(): Promise<string[]> {
+export async function listIndexablePublishedPages(): Promise<{ slug: string; job: boolean }[]> {
   const d = db();
   if (!d) return [];
   try {
-    const { results } = await d.prepare("SELECT slug FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug").all<{ slug: string }>();
-    return results.map((r) => r.slug);
+    const { results } = await d
+      .prepare("SELECT slug, instr(blocks, ?) > 0 AS job FROM pages WHERE state = 'published' AND noindex = 0 ORDER BY slug")
+      .bind(JOB_SECTION)
+      .all<{ slug: string; job: number }>();
+    return results.map((r) => ({ slug: r.slug, job: r.job === 1 }));
+  } catch {
+    return [];
+  }
+}
+
+/** The published job pages, for Current Openings on /careers. Empty on any error, so that page never fails. */
+export async function listPublishedJobPages(): Promise<Page[]> {
+  const d = db();
+  if (!d) return [];
+  try {
+    const { results } = await d.prepare(`SELECT ${COLS} FROM pages WHERE state = 'published' AND instr(blocks, ?) > 0`).bind(JOB_SECTION).all<Row>();
+    const pages: Page[] = [];
+    for (const r of results) {
+      try {
+        pages.push(toPage(r));
+      } catch {
+        // One damaged page is left out, not the whole list.
+      }
+    }
+    return pages;
   } catch {
     return [];
   }

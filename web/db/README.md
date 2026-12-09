@@ -71,6 +71,7 @@ The script has no default: it stops unless you pass `--local` or `--remote`.
 | `seed-thank-you.sql` | Thank You (fostering)                |
 | `seed-textpages.sql` | Privacy Policy + Terms & Conditions  |
 | `seed-articles.sql`  | The 12 resource articles captured in June 2026 (the import below brings the rest) |
+| `seed-job-pages.sql` | The WordPress job page, as an unpublished job page (a campaign page). Adds it only when no page has its address, so it never undoes an editor's work |
 
 ## Bringing the articles over from WordPress
 

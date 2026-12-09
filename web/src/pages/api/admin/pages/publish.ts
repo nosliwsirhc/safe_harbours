@@ -22,7 +22,9 @@ export const POST: APIRoute = async ({ request }) => {
 
   try {
     if (!(await publishPage(slug))) return json({ ok: false, error: 'There is no draft to publish.' }, 400);
-    await flushPublicPages(new URL(request.url).origin, [`/${slug}`]);
+    // A job page lives under /careers and is listed on /careers; flush those too
+    // (the page may have just become, or stopped being, a job page).
+    await flushPublicPages(new URL(request.url).origin, [`/${slug}`, `/careers/${slug}`, '/careers']);
   } catch (err) {
     console.error('admin/pages/publish: publish failed', err);
     return json({ ok: false, error: 'Could not publish. Please try again.' }, 500);

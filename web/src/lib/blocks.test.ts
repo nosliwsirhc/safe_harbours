@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_KINDS, BLOCK_SPECS, cleanBlocks, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
+import { BLOCK_KINDS, BLOCK_SPECS, cleanBlocks, cleanDate, formEmptyValue, specsForEditor, storedValues, type BlockSpec, type FieldSpec, type KindAndBody } from './blocks';
 import { readWeb as read, seededPages } from './seed-rows';
 
 const specs: Record<string, BlockSpec> = BLOCK_SPECS;
@@ -231,5 +231,21 @@ describe('saving a page', () => {
     expect(same).toEqual({ sectionClass: 'banner', body: '<div class="grid-x"><svg></svg></div>' });
     const [changed] = clean([{ kind: 'richSection', body: JSON.stringify({ sectionClass: 'banner', body: '<script>alert(1)</script>' }) }], stored);
     expect(changed).toEqual({ sectionClass: 'banner' });
+  });
+});
+
+describe('a date field', () => {
+  it('keeps a real day as YYYY-MM-DD, and anything else as blank', () => {
+    expect(cleanDate('2026-12-08')).toBe('2026-12-08');
+    expect(cleanDate(' 2028-02-29 ')).toBe('2028-02-29');
+    expect(cleanDate('2026-02-29')).toBe('');
+    expect(cleanDate('2026-13-01')).toBe('');
+    expect(cleanDate('8 Dec 2026')).toBe('');
+    expect(cleanDate('')).toBe('');
+  });
+
+  it('is cleaned when an editor saves the job section', () => {
+    const [job] = clean([{ kind: 'jobApplication', body: JSON.stringify({ ...BLOCK_SPECS.jobApplication.defaults, posted: '2026-12-08', closes: '<b>soon</b>' }) }]);
+    expect(job).toMatchObject({ posted: '2026-12-08', closes: '' });
   });
 });

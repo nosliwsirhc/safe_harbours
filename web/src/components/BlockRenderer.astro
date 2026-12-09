@@ -26,6 +26,7 @@ import HomeHero from './HomeHero.astro';
 import ColumnLists from './ColumnLists.astro';
 import ReasonsBanner from './ReasonsBanner.astro';
 import IntroBand from './IntroBand.astro';
+import JobApplication from './JobApplication.astro';
 import type {
   Hero as HeroData,
   ZigRow,
@@ -51,6 +52,7 @@ import type {
   ReasonsBannerData,
   IntroBandData,
 } from '../lib/content';
+import { jobOf } from '../lib/job-pages';
 
 interface Props {
   block: { kind: string; body: string };
@@ -91,6 +93,8 @@ const homeHero = block.kind === 'homeHero' ? parse<HomeHeroData>(block.body) : n
 const columnLists = block.kind === 'columnLists' ? parse<ColumnListsData>(block.body) : null;
 const reasonsBanner = block.kind === 'reasonsBanner' ? parse<ReasonsBannerData>(block.body) : null;
 const introBand = block.kind === 'introBand' ? parse<IntroBandData>(block.body) : null;
+// Only its text values are kept (lib/job-pages.ts).
+const jobApplication = block.kind === 'jobApplication' ? jobOf([block]) : null;
 ---
 <div class="cms-block-wrap" data-cms-block={index}>
   {hero && <Hero lead={hero.lead} heading={hero.heading} intro={hero.intro} bg={hero.bg} variant={hero.variant} />}
@@ -193,6 +197,7 @@ const introBand = block.kind === 'introBand' ? parse<IntroBandData>(block.body) 
       bg={introBand.bg}
     />
   )}
+  {jobApplication && <JobApplication {...jobApplication} index={index} />}
 </div>
 
 <style is:global>

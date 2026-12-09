@@ -9,6 +9,7 @@
 // validator, NOT sanitizeUrl — same open-redirect reasoning).
 import { isSameOriginTarget } from './redirect-target';
 import { FOSTER_PARENT_ROLE } from './enquiry';
+import { JOB_APPLICATION_ROLE } from './job-application';
 
 export interface FormDef {
   key: string; // the form's data-role (contact) or data-source (subscribe) — the config key
@@ -24,6 +25,9 @@ export const FORMS: FormDef[] = [
   { key: FOSTER_PARENT_ROLE, label: 'Foster parent enquiry', endpoint: '/api/contact', defaultEvent: 'generate_lead' },
   { key: 'Newsletter (footer)', label: 'Newsletter signup (footer)', endpoint: '/api/subscribe', defaultEvent: 'sign_up' },
   { key: 'Resources sign-up', label: 'Resources newsletter signup', endpoint: '/api/subscribe', defaultEvent: 'sign_up' },
+  // Not generate_lead: a job applicant is not a foster-parent lead, and counting
+  // them as one would skew the ads' conversions.
+  { key: JOB_APPLICATION_ROLE, label: 'Job application', endpoint: '/api/apply', defaultEvent: 'job_application' },
 ];
 
 const FORM_KEYS = new Set(FORMS.map((f) => f.key));

@@ -18,7 +18,7 @@ already in the repo.
 | Area | Route | What it manages |
 |---|---|---|
 | Pages | `/admin`, `/admin/edit/<page>` | The fixed site pages, composed from typed blocks |
-| Campaign pages | `/admin/pages`, `/admin/pages/<slug>` | DB-driven landing pages (catch-all route) |
+| Campaign pages | `/admin/pages`, `/admin/pages/<slug>` | DB-driven landing pages (catch-all route). One with a "Job details and application form" section is a job page, at `/careers/<slug>` |
 | Resources | `/admin/articles`, `/admin/articles/<slug>` | Blog/resource articles |
 | Redirects | `/admin/redirects` | Old→new same-origin redirects |
 | Settings | `/admin/settings` | Google tag IDs, marketing pixels, form conversions |
@@ -52,6 +52,7 @@ R2 (`MEDIA`) stores editor-uploaded images, resized in the Worker (`/api/admin/u
 | Editable-pages registry | `lib/pages.ts` |
 | Block render engine | `components/BlockRenderer.astro` + the per-kind components |
 | Catch-all for campaign pages | `pages/[...slug].astro` |
+| Job pages: the route, the job section, Current Openings, the application form and its endpoint | `pages/careers/[slug].astro`, `lib/job-pages.ts`, `components/JobApplication.astro`, `components/CareersOpenings.astro`, `lib/job-application.ts`, `pages/api/apply.ts` (FileDrop: `lib/filedrop.ts`) |
 | Shared live-preview composer (both editors) | `public/assets/composer.js` |
 | Admin shell / editors | `layouts/AdminLayout.astro`, `pages/admin/**` |
 | Write endpoints | `pages/api/admin/{blocks,publish,settings,upload,pages,pages/publish,redirects,articles,articles/publish}.ts` (plus `login.ts` and `logout.ts` for the local password sign-in) |

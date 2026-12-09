@@ -1,0 +1,209 @@
+---
+// A job page's top: the job's title, intro and details, and beside them the
+// application form (lib/blocks.ts, jobApplication). The questions are
+// WordPress's, word for word, and no answer turns anyone away (owner,
+// 2026-12-08). The form posts to /api/apply with the résumé; forms.js wires it up.
+//
+// The form shows only once FileDrop takes job applications (owner, 2026-12-08:
+// "Form hidden until FileDrop"; lib/filedrop.ts, fileDropTakesApplications);
+// until then, and after the closing day, a box says how to apply by email instead.
+import { site } from '../data/site';
+import { todayInOrg } from '../lib/dates';
+import { MAX_MESSAGE, MAX_TEXT } from '../lib/enquiry';
+import { fileDropTakesApplications } from '../lib/filedrop';
+import { conversionFor } from '../lib/form-conversions';
+import {
+  EXPERIENCE_SETTINGS,
+  JOB_APPLICATION_ROLE,
+  JOB_QUESTIONS,
+  MAX_EXPERIENCE_YEARS,
+  MAX_RESUME_BYTES,
+  PREFERENCES,
+  RESUME_ACCEPT,
+  RESUME_REFUSED,
+  commuteStatement,
+} from '../lib/job-application';
+import { employmentText, isClosed, locationText, payText, type JobSection } from '../lib/job-pages';
+
+type Props = JobSection & { index: number };
+const { title = '', intro = '', bg = '', index, ...rest } = Astro.props;
+const job: JobSection = { title, ...rest };
+
+const slug = Astro.params.slug ?? '';
+const closed = isClosed(job, todayInOrg());
+const formOn = !closed && fileDropTakesApplications();
+const location = locationText(job);
+const badges = [location, payText(job), employmentText(job)].filter(Boolean);
+const id = (name: string) => `job${index}-${name}`;
+const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Application: ${title || 'a job at Safe Harbours'}`)}`;
+---
+<div class="page-hero job-hero">
+  <div class="grid-container">
+    <div class="overlay"></div>
+    {bg && <div class="background-image" style={`background-image: ${bg};`}></div>}
+    <div class="grid-x">
+      <div class="cell medium-9 large-7">
+        <div class="content">
+          <h1 data-cms-field="title">{title}</h1>
+          <div class="hero-intro" data-cms-field="intro" set:html={intro}></div>
+          {badges.length > 0 && (
+            <ul class="job-badges" aria-label="About this job">
+              {badges.map((b) => <li>{b}</li>)}
+            </ul>
+          )}
+        </div>
+      </div>
+      {/* Where "Start Application" buttons (#apply) and WordPress's old links (#application-form-top) land. */}
+      <div class="cell medium-12 large-5" id="apply">
+        <div id="application-form-top" tabindex="-1"></div>
+        {closed ? (
+          <div class="job-apply-card">
+            <h2>Applications have closed</h2>
+            <p>This job is no longer taking applications. Thank you for your interest.</p>
+            <a class="button" href="/careers">See our current openings</a>
+          </div>
+        ) : !formOn ? (
+          <div class="job-apply-card">
+            <h2>How to apply</h2>
+            <p>
+              Email your résumé to <a href={`mailto:${site.recruitmentEmail}`}>{site.recruitmentEmail}</a> and tell us which job
+              you're applying for. We'll be in touch.
+            </p>
+            <a class="button" href={mailto}>Email your résumé</a>
+          </div>
+        ) : (
+          <div class="gform_wrapper gravity-theme gform-theme--no-framework">
+            <div class="gform_heading">
+              <h2 class="gform_title">Apply for this job</h2>
+              <p class="gform_required_legend">"<span class="gfield_required gfield_required_asterisk">*</span>" indicates required fields</p>
+            </div>
+            <form
+              class="sh-form job-form"
+              data-endpoint="/api/apply"
+              data-multipart
+              data-role={JOB_APPLICATION_ROLE}
+              data-event={conversionFor({}, JOB_APPLICATION_ROLE).event}
+              data-success="Thanks for applying! We've received your application and résumé, and we'll be in touch."
+              novalidate
+            >
+              <input type="hidden" name="job" value={slug} />
+              <fieldset class="sh-field sh-choice">
+                <legend>{JOB_QUESTIONS.cywDiploma}</legend>
+                <label><input type="radio" name="cywDiploma" value="yes" /> Yes</label>
+                <label><input type="radio" name="cywDiploma" value="no" /> No</label>
+              </fieldset>
+              <fieldset class="sh-field sh-choice">
+                <legend>{JOB_QUESTIONS.atRiskExperience}</legend>
+                <label><input type="radio" name="atRiskExperience" value="yes" /> Yes</label>
+                <label><input type="radio" name="atRiskExperience" value="no" /> No</label>
+              </fieldset>
+              <div class="sh-field">
+                <label for={id('years')}>{JOB_QUESTIONS.experienceYears}</label>
+                <input
+                  id={id('years')}
+                  name="experienceYears"
+                  type="number"
+                  min="0"
+                  max={MAX_EXPERIENCE_YEARS}
+                  step="any"
+                  inputmode="decimal"
+                  data-err={`Enter a number of years from 0 to ${MAX_EXPERIENCE_YEARS}`}
+                />
+                <span class="sh-err" role="alert"></span>
+              </div>
+              <fieldset class="sh-field sh-choice sh-choice--list">
+                <legend>{JOB_QUESTIONS.settings}</legend>
+                {EXPERIENCE_SETTINGS.map(([value, label]) => (
+                  <label><input type="checkbox" name="settings" value={value} /> {label}</label>
+                ))}
+              </fieldset>
+              <div class="sh-field">
+                <label for={id('other')}>{JOB_QUESTIONS.settingsOther}</label>
+                <input id={id('other')} name="settingsOther" type="text" maxlength={MAX_TEXT} />
+              </div>
+
+              <div class="sh-form-row">
+                <div class="sh-field"><label for={id('first')}>First Name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('first')} name="first" type="text" maxlength="80" required aria-required="true" autocomplete="given-name" /><span class="sh-err" role="alert"></span></div>
+                <div class="sh-field"><label for={id('last')}>Last Name <span class="sh-req" aria-hidden="true">*</span></label><input id={id('last')} name="last" type="text" maxlength="80" required aria-required="true" autocomplete="family-name" /><span class="sh-err" role="alert"></span></div>
+              </div>
+              <div class="sh-form-row">
+                <div class="sh-field"><label for={id('phone')}>Phone <span class="sh-req" aria-hidden="true">*</span></label><input id={id('phone')} name="phone" type="tel" maxlength="40" required aria-required="true" autocomplete="tel" /><span class="sh-err" role="alert"></span></div>
+                <div class="sh-field"><label for={id('email')}>Email <span class="sh-req" aria-hidden="true">*</span></label><input id={id('email')} name="email" type="email" maxlength={MAX_TEXT} required aria-required="true" autocomplete="email" /><span class="sh-err" role="alert"></span></div>
+              </div>
+              <div class="sh-field">
+                <label for={id('resume')}>Résumé <span class="sh-req" aria-hidden="true">*</span></label>
+                <input
+                  id={id('resume')}
+                  name="resume"
+                  type="file"
+                  accept={RESUME_ACCEPT}
+                  required
+                  aria-required="true"
+                  aria-describedby={id('resume-hint')}
+                  data-max-bytes={MAX_RESUME_BYTES}
+                  data-err={RESUME_REFUSED}
+                />
+                <span class="sh-hint" id={id('resume-hint')}>PDF or Word (.docx), up to 10 MB.</span>
+                <span class="sh-err" role="alert"></span>
+              </div>
+              <div class="sh-field"><label for={id('msg')}>Anything else you'd like us to know?</label><textarea id={id('msg')} name="msg" maxlength={MAX_MESSAGE}></textarea></div>
+
+              <fieldset class="sh-field sh-choice">
+                <legend>{JOB_QUESTIONS.preference}</legend>
+                {PREFERENCES.map(([value, label]) => (
+                  <label><input type="radio" name="preference" value={value} /> {label}</label>
+                ))}
+              </fieldset>
+              <fieldset class="sh-field sh-choice sh-choice--list">
+                <legend>Relocation</legend>
+                <label><input type="checkbox" name="canCommuteOrRelocate" value="yes" /> {commuteStatement(location)}</label>
+              </fieldset>
+              <fieldset class="sh-field sh-choice sh-choice--list">
+                <legend>Consent</legend>
+                <label><input type="checkbox" name="consentToChecks" value="yes" /> {JOB_QUESTIONS.consentToChecks}</label>
+              </fieldset>
+
+              <div class="cf-turnstile" data-size="flexible"></div>
+              <p class="sh-hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="hp" tabindex="-1" autocomplete="off" /></label></p>
+              <button type="submit" class="button">Submit Application</button>
+              <p class="sh-form-error" role="alert"></p>
+            </form>
+          </div>
+        )}
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .job-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .job-badges li {
+    margin: 0;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: #fff;
+    color: #394254;
+    font-weight: 700;
+    font-size: 0.95rem;
+  }
+
+  .job-apply-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 2rem;
+    color: #4f4f4f;
+    text-align: left;
+  }
+  .job-apply-card h2 { margin: 0 0 0.75rem; color: #394254; font-size: 1.6rem; }
+  .job-apply-card p { margin: 0 0 1.25rem; font-size: 1.05rem; }
+  .job-apply-card p a { color: #c0392b; font-weight: 700; overflow-wrap: anywhere; }
+  .job-apply-card .button { margin: 0; }
+</style>

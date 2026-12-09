@@ -95,8 +95,9 @@ export const DELETE: APIRoute = async ({ request }) => {
 
   try {
     await deletePage(slug);
-    // The page is gone — flush any edge-cached copy of its URL.
-    await flushPublicPages(new URL(request.url).origin, [`/${slug}`]);
+    // The page is gone — flush any edge-cached copy of its URL (a job page's
+    // too, and the careers list that showed it).
+    await flushPublicPages(new URL(request.url).origin, [`/${slug}`, `/careers/${slug}`, '/careers']);
   } catch (err) {
     console.error('admin/pages: delete failed', err);
     return json({ ok: false, error: 'Could not delete. Please try again.' }, 500);

@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 //
 // Runs the real public form script (public/assets/forms.js) on the
-// foster-parent form's fields and checks what it asks for and what it sends.
+// foster-parent form's and the job form's fields, and checks what it asks for
+// and what it sends.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FOSTER_PARENT_ROLE, SCREENING_QUESTIONS } from './enquiry';
+import { JOB_APPLICATION_ROLE, MAX_RESUME_BYTES, RESUME_ACCEPT, RESUME_REFUSED } from './job-application';
 import { readWeb } from './seed-rows';
 
 const formsSource = readWeb('public/assets/forms.js');
@@ -85,5 +87,77 @@ describe('the foster-parent form script', () => {
       smoking: 'yes',
       token: 'tok',
     });
+  });
+});
+
+describe('the job form script', () => {
+  /** The job form's file box and a few of its questions, with the chosen file. */
+  function openJobForm(file: { name: string; size: number }) {
+    document.body.innerHTML = `
+      <form class="sh-form" data-endpoint="/api/apply" data-multipart data-role="${JOB_APPLICATION_ROLE}" data-event="job_application" novalidate>
+        <input type="hidden" name="job" value="child-and-youth-worker" />
+        <fieldset class="sh-field sh-choice"><input type="radio" name="cywDiploma" value="yes" checked /><input type="radio" name="cywDiploma" value="no" /></fieldset>
+        <div class="sh-field"><input name="experienceYears" type="number" min="0" max="60" step="any" value="4.25" /><span class="sh-err"></span></div>
+        <fieldset class="sh-field sh-choice">
+          <input type="checkbox" name="settings" value="foster_care" checked /><input type="checkbox" name="settings" value="school" checked /><input type="checkbox" name="settings" value="other" />
+        </fieldset>
+        <div class="sh-field"><input name="first" required value="Sam" /><span class="sh-err"></span></div>
+        <div class="sh-field"><input name="email" type="email" required value="sam@example.org" /><span class="sh-err"></span></div>
+        <div class="sh-field"><input name="phone" type="tel" required value="9055550100" /><span class="sh-err"></span></div>
+        <div class="sh-field"><input name="resume" type="file" required accept="${RESUME_ACCEPT}" data-max-bytes="${MAX_RESUME_BYTES}" data-err="${RESUME_REFUSED}" /><span class="sh-err"></span></div>
+        <fieldset class="sh-field sh-choice"><input type="checkbox" name="consentToChecks" value="yes" /></fieldset>
+        <div class="cf-turnstile"></div><input type="hidden" name="cf-turnstile-response" value="tok" />
+        <input type="text" name="hp" value="" />
+        <button type="submit">Submit</button>
+        <p class="sh-form-error"></p>
+      </form>`;
+    // jsdom can't choose a file, so the box reports one as a browser would.
+    const box = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!box) throw new Error('the file box is missing');
+    Object.defineProperty(box, 'files', { value: [file] });
+    Object.defineProperty(box, 'value', { get: () => `C:\\fakepath\\${file.name}` });
+    const sent: { url: string; body: unknown; headers: unknown }[] = [];
+    vi.stubGlobal('fetch', (url: string, init: { body: unknown; headers?: unknown }) => {
+      sent.push({ url, body: init.body, headers: init.headers });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+    });
+    const events: Record<string, unknown>[] = [];
+    (window as unknown as { dataLayer: { push: (e: Record<string, unknown>) => void } }).dataLayer = { push: (e) => events.push(e) };
+    (window as unknown as { __TS_KEY: string }).__TS_KEY = 'test-key';
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- runs the shipped form script under test
+    (new Function(formsSource) as () => void)();
+    const form = document.querySelector('form');
+    if (!form) throw new Error('the form is missing');
+    const submit = async () => {
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    return { sent, events, submit };
+  }
+
+  it('refuses a file that is not a PDF or .docx, or is over 10 MB, before sending', async () => {
+    for (const file of [{ name: 'cv.doc', size: 1000 }, { name: 'cv.pdf', size: MAX_RESUME_BYTES + 1 }]) {
+      const { sent, submit } = openJobForm(file);
+      await submit();
+      expect(sent).toHaveLength(0);
+      expect(document.querySelector('input[type="file"] + .sh-err')?.textContent).toBe(RESUME_REFUSED);
+    }
+  });
+
+  it('sends the whole form, with the spam-check token, and counts it as an application, not a lead', async () => {
+    const { sent, events, submit } = openJobForm({ name: 'cv.PDF', size: 2000 });
+    await submit();
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe('/api/apply');
+    expect(sent[0].headers).toBeUndefined();
+    const body = sent[0].body as FormData;
+    expect(body).toBeInstanceOf(FormData);
+    expect(body.get('token')).toBe('tok');
+    expect(body.has('cf-turnstile-response')).toBe(false);
+    expect(body.get('job')).toBe('child-and-youth-worker');
+    expect(body.get('cywDiploma')).toBe('yes');
+    expect(body.getAll('settings')).toEqual(['foster_care', 'school']);
+    expect(body.has('consentToChecks')).toBe(false);
+    expect(events[0]).toMatchObject({ event: 'job_application', form_id: JOB_APPLICATION_ROLE });
   });
 });
