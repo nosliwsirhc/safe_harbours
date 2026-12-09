@@ -208,6 +208,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
     const livenote = document.getElementById('livenote');
     const form = document.getElementById('form');
     let timer, lastSave = null;
+    let edited = false;
 
     preview.addEventListener('load', () => {
       try {
@@ -216,6 +217,12 @@ const previewSrc = `/resources/${slug}?preview=1`;
         s.textContent = '#consent, astro-dev-toolbar { display: none !important; }';
         doc.head.appendChild(s);
       } catch {}
+      // A reload shows the article as of the save that carried it: put back what
+      // was typed while that save was on its way (nothing to do before any edit).
+      if (edited && !reloadDue) {
+        patchPreview('[data-cms-field="title"]', val('f-title'), false);
+        patchBody(val('f-body'));
+      }
     });
 
     const setState = (s) => { saveEl.dataset.state = s; saveEl.textContent = s === 'saving' ? 'Saving…' : s === 'error' ? 'Not saved' : 'Saved'; };
@@ -307,6 +314,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
       return true;
     }
     form.addEventListener('input', (e) => {
+      edited = true;
       setState('saving');
       if (e.target.id === 'f-title') { patchPreview('[data-cms-field="title"]', e.target.value, false) ? schedule(flush) : saveAndReload(); }
       else if (e.target.id === 'f-body') {
@@ -346,7 +354,7 @@ const previewSrc = `/resources/${slug}?preview=1`;
     }
 
     // Through flush, so a preview reload the failed save was carrying still happens.
-    document.getElementById('retry').addEventListener('click', () => { if (lastSave) void flush(); });
+    document.getElementById('retry').addEventListener('click', () => { if (lastSave) { clearTimeout(timer); void flush(); } });
     publishBtn.addEventListener('click', async () => {
       publishBtn.disabled = true; publishBtn.textContent = 'Publishing…';
       try {
@@ -354,11 +362,14 @@ const previewSrc = `/resources/${slug}?preview=1`;
         // If the latest edit can't be saved, stop: publishing now would put the
         // older draft live and report success.
         if (!(await save())) { publishBtn.textContent = 'Publish changes'; markPending(true); return; }
+        // The save just made carried any reload that was due: take it here.
+        const reload = reloadDue;
+        reloadDue = false;
         const res = await fetch('/api/admin/articles/publish', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug }) });
         publishBtn.textContent = 'Publish changes';
         const d = await res.json();
         markPending(!d.ok);
-        if (d.ok) { hideError(); preview.contentWindow.location.reload(); } else showError(d.error, false);
+        if (d.ok) { hideError(); preview.contentWindow.location.reload(); } else { showError(d.error, false); if (reload) preview.contentWindow.location.reload(); }
       } catch { publishBtn.textContent = 'Publish changes'; markPending(true); showError(); }
     });
   </script>
