@@ -32,6 +32,7 @@ const STATIC_PAGE_FILES = Object.keys(import.meta.glob('./**/*.astro'));
 function fileToPath(file: string): string | null {
   let p = file.replace(/^\.\//, '').replace(/\.astro$/, '');
   if (p.startsWith('admin/')) return null; // authed editor UI — never indexed
+  if (p === '404') return null; // the "page not found" page
   if (p.includes('[')) return null; // dynamic routes are added from D1 below
   if (p === 'index') return '/';
   if (p.endsWith('/index')) p = p.slice(0, -'/index'.length);

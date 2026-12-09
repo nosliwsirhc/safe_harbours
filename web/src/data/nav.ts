@@ -9,6 +9,7 @@
 //
 // `mainMenu` is shared by the desktop header (SiteHeader) and the mobile
 // off-canvas panel (OffCanvasNav) — edit a link once here and both update.
+import { site } from './site';
 
 export interface NavItem {
   label: string;
@@ -54,7 +55,7 @@ export const footerMenu: NavItem[] = [
 export const socialMenu: NavItem[] = [
   { label: 'LinkedIn', href: 'https://ca.linkedin.com/company/safe-harbours-family-treatment-homes?trk=public_profile_topcard-current-company', id: 'menu-item-147', liClass: `${CUSTOM} menu-item-147` },
   { label: 'Facebook', href: 'https://www.facebook.com/profile.php?id=100081716174450', id: 'menu-item-148', liClass: `${CUSTOM} menu-item-148` },
-  { label: 'Instagram', href: 'https://www.instagram.com/safe_harbours/', id: 'menu-item-149', liClass: `${CUSTOM} menu-item-149` },
+  { label: 'Instagram', href: site.social.instagram, id: 'menu-item-149', liClass: `${CUSTOM} menu-item-149` },
 ];
 
 // Normalise a path/href for active-state comparison (strip index.html, .html,

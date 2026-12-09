@@ -81,6 +81,8 @@ const RESERVED_EXACT = new Set<string>([
   // Static routes that aren't in the editable registry.
   'resources',
   'careers',
+  'feed', // the articles' feed (pages/feed.ts)
+  '404', // the "page not found" page (pages/404.astro)
   // Every editable fixed page path (e.g. "our-story", "program-description/complaints").
   ...EDITABLE_PAGES.map((p) => norm(p.path)),
 ]);

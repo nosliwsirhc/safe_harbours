@@ -15,6 +15,7 @@ import { safeMarketingPixels } from '../lib/pixel-ids';
 import { safeGa4Id, safeGtmId } from '../lib/tag-ids';
 import { safeFormConversions } from '../lib/form-conversions';
 import { TEST_SITE_KEY } from '../lib/turnstile';
+import { ver } from '../lib/asset-version';
 
 // Site-wide settings (Google tag ids) from D1, read on each render, so a change
 // in /admin shows on the next uncached request. Graceful: empty on any error.
@@ -66,25 +67,6 @@ if (!meta) {
 // forms then say they are unavailable (the server refuses them too).
 const turnstileKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || (import.meta.env.DEV ? TEST_SITE_KEY : '');
 
-// Content-hash the theme assets we iterate on so an edit busts the 1-day cache
-// immediately. The _headers cache rules match by path (the ?v query is ignored),
-// so each versioned URL still gets the long, immutable-style cache. Without this,
-// a tuned a11y/forms file keeps serving the previous version for up to a day —
-// which makes already-fixed changes look like live regressions.
-const assetRaw = import.meta.glob(
-  ['../../public/assets/a11y-overrides.css', '../../public/assets/forms.js'],
-  { query: '?raw', import: 'default', eager: true }
-) as Record<string, string>;
-const hashStr = (s: string) => {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
-  return h.toString(36);
-};
-const ver = (publicPath: string) => {
-  const raw = assetRaw[`../../public${publicPath}`];
-  return raw ? `${publicPath}?v=${hashStr(raw)}` : publicPath;
-};
-
 const SITE_DESC =
   'Safe Harbours is an Ontario treatment foster care agency — training, on-call support, and a dedicated case management team help foster families give children stability.';
 const pageTitle = title ?? meta.title ?? site.name;
@@ -135,6 +117,7 @@ const orgSchema = {
     {pageDesc && <meta name="description" content={pageDesc} />}
     {noindex && <meta name="robots" content="noindex, follow" />}
     <link rel="canonical" href={canonical} />
+    <link rel="alternate" type="application/rss+xml" title="Safe Harbours Resources" href="/feed" />
     <link rel="manifest" href="/site.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
@@ -152,7 +135,7 @@ const orgSchema = {
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&family=Source+Sans+3:ital,wght@0,200..900;1,200..900&family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
     />
-    {meta.styles.map((href: string) => <link rel="stylesheet" href={href} />)}
+    {meta.styles.map((href: string) => <link rel="stylesheet" href={ver(href)} />)}
     <link rel="stylesheet" href={ver('/assets/a11y-overrides.css')} />
     <SiteHead />
   </head>

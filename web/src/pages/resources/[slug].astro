@@ -7,15 +7,29 @@ export const prerender = false;
 import ThemeLayout from '../../layouts/ThemeLayout.astro';
 import ResourceArticle from '../../components/ResourceArticle.astro';
 import { getArticleForView } from '../../lib/articles';
+import { readingMinutes, withContents } from '../../lib/article-contents';
 import { isAuthed } from '../../lib/admin';
+import { isProbe } from '../../lib/not-found';
 
 const { slug } = Astro.params;
+// A bot probing for files gets a plain answer, before anything is looked up (lib/not-found.ts).
+if (slug && isProbe(slug)) return new Response('Not found', { status: 404 });
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const article = slug ? await getArticleForView(slug, preview) : null;
-if (!article) return new Response('Article not found', { status: 404 });
+if (!article) return Astro.rewrite('/404');
+// Each section heading gets an id, for the Contents list beside the article.
+const { body, headings } = withContents(article.body);
 ---
 <ThemeLayout name="resources" title={`${article.title} | Safe Harbours`} description={article.excerpt}>
-  <ResourceArticle slug={article.slug} title={article.title} heroImage={article.heroImage} related={article.related}>
-    <Fragment set:html={article.body} />
+  <ResourceArticle
+    slug={article.slug}
+    title={article.title}
+    heroImage={article.heroImage}
+    author={article.author}
+    minutes={readingMinutes(article.body)}
+    headings={headings}
+    related={article.related}
+  >
+    <Fragment set:html={body} />
   </ResourceArticle>
 </ThemeLayout>

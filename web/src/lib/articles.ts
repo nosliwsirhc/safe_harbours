@@ -92,6 +92,19 @@ export async function listArticles(state: State = 'published'): Promise<Article[
   }
 }
 
+/**
+ * What the Resources page lists: the featured article (the one flagged, else the
+ * newest) and the grid (every other article with a list position, in that
+ * order). An article without a position, and not featured, is hidden. The feed
+ * uses the same rule.
+ */
+export function resourcesListing(all: Article[]): { featured: Article | undefined; grid: Article[] } {
+  // `.at(0)`: with no articles there is no featured one.
+  const featured = all.find((a) => a.featured) ?? [...all].sort((a, b) => b.date.getTime() - a.date.getTime()).at(0);
+  const grid = all.filter((a) => a.indexOrder !== null && a.slug !== featured?.slug).sort((a, b) => (a.indexOrder ?? 0) - (b.indexOrder ?? 0));
+  return { featured, grid };
+}
+
 /** One article in one state, or null if there is none. A failed read is reported, not hidden. */
 export async function getArticleStrict(slug: string, state: State): Promise<Article | null> {
   const d = requireDb();

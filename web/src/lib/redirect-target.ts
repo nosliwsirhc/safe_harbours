@@ -123,6 +123,8 @@ export function readRedirectInput(rawFrom: unknown, rawTo: unknown): RedirectInp
   if (STATIC_REDIRECT_SOURCES.has(lower)) {
     return refuse('That old address is already redirected by the site itself and can’t be changed here.');
   }
+  // Every missing address shows the "page not found" page through /404: a redirect from it would send them all away.
+  if (lower === '404') return refuse('That address is the site’s “page not found” page and can’t be redirected.');
 
   // ---- the new address (target)
   const typedTo = rawTo.trim();

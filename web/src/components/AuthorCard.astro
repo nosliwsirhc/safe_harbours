@@ -1,13 +1,18 @@
 ---
-// The article author card — identical across every resource article, so it lives
-// here once. Markup mirrors the captured theme verbatim.
+// The article author card, the same on every resource article apart from the
+// name, which is the article's author (as the title area shows it). Markup
+// mirrors the captured theme.
+interface Props {
+  name?: string;
+}
+const { name } = Astro.props;
 ---
 <div class="author-card">
   <div class="author-card__headshot">
     <img alt="" class="" src="/assets/uploads/2025/10/sfh-prof.jpg" fetchpriority="high" decoding="async" loading="eager" />
   </div>
   <div class="author-card__content">
-    <p class="author-card__name">Safe Harbours</p>
+    <p class="author-card__name">{name || 'Safe Harbours'}</p>
     <p class="author-card__job-title"></p>
   </div>
 </div>

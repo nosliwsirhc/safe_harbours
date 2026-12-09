@@ -8,18 +8,11 @@
 import PostCard from './PostCard.astro';
 import { cardMeta } from '../lib/format';
 import { bgImageSet } from '../lib/img';
-import { listArticles } from '../lib/articles';
+import { listArticles, resourcesListing } from '../lib/articles';
 
-const all = await listArticles('published');
-
-// Featured: the flagged article, else the most recent by date.
-const featured = all.find((a) => a.featured) ?? [...all].sort((a, b) => b.date.getTime() - a.date.getTime())[0];
-
-// The grid: every article with an `indexOrder`, in that order, minus the
-// featured one (it has its own slot above the grid).
-const gridPosts = all
-  .filter((a) => a.indexOrder !== null && a.slug !== featured?.slug)
-  .sort((a, b) => (a.indexOrder ?? 0) - (b.indexOrder ?? 0));
+// Featured: the flagged article, else the most recent by date. The grid: every
+// other article with an `indexOrder`, in that order (lib/articles.ts).
+const { featured, grid: gridPosts } = resourcesListing(await listArticles('published'));
 
 // Category options: every distinct category across the listed articles.
 const listed = featured ? [featured, ...gridPosts] : gridPosts;
