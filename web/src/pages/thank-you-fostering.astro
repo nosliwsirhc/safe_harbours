@@ -1,6 +1,7 @@
 ---
 // Composed from D1 blocks (editable from /admin). Draft shown only inside the
-// authed admin preview (?preview=1).
+// authed admin preview (?preview=1). Kept out of search results and the sitemap:
+// people only reach it after sending the foster-parent form.
 export const prerender = false;
 
 import ThemeLayout from '../layouts/ThemeLayout.astro';
@@ -11,6 +12,6 @@ import { isAuthed } from '../lib/admin';
 const preview = Astro.url.searchParams.get('preview') === '1' && await isAuthed(Astro.request);
 const blocks = await getBlocksForView('thank-you-fostering', 'main', preview);
 ---
-<ThemeLayout name="thank-you-fostering" title="Thank You | Safe Harbours">
+<ThemeLayout name="thank-you-fostering" title="Thank You | Safe Harbours" noindex>
   {blocks.map((b, i) => <BlockRenderer block={b} index={i} />)}
 </ThemeLayout>

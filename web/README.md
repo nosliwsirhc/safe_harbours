@@ -62,9 +62,9 @@ web/
 │   ├── assets/composer.js  the page editor's script (plain JS, not bundled)
 │   ├── assets/forms.js     the public forms' script
 │   ├── assets/a11y-overrides.css   our own CSS, loaded last
-│   ├── _headers, _redirects, robots.txt, llms.txt
+│   ├── _headers, _redirects, robots.txt
 └── src/
-    ├── pages/              routes: public pages, admin/, api/, media/, sitemap.xml.ts
+    ├── pages/              routes: public pages, admin/, api/, media/, sitemap.xml.ts, llms.txt.ts
     ├── layouts/            ThemeLayout (public shell), AdminLayout
     ├── components/         BlockRenderer + one component per section type; chrome
     ├── lib/                the business steps and the database queries

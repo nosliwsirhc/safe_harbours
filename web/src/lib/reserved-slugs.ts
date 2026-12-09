@@ -43,7 +43,7 @@ export const SYSTEM_PREFIXES: ReadonlySet<string> = new Set([
   '_actions',
 ]);
 
-/** Files at the root of the site, served before the site's code runs (and the sitemap, which the code serves). */
+/** Files at the root of the site, served before the site's code runs (and sitemap.xml and llms.txt, which the code serves). */
 export const ROOT_FILES: ReadonlySet<string> = new Set([
   'index.html',
   'robots.txt',
