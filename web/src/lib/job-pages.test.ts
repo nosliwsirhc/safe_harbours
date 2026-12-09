@@ -69,7 +69,7 @@ describe('what search engines are told', () => {
     expect(schema(JOB)).not.toHaveProperty('validThrough');
     expect(schema({ ...JOB, employment: 'PART_TIME', payTo: '', closes: '2026-12-31' })).toMatchObject({
       employmentType: 'PART_TIME',
-      validThrough: '2026-12-31T23:59',
+      validThrough: '2026-12-31T23:59:59-05:00',
       baseSalary: { value: { value: 24 } },
     });
   });

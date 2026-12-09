@@ -4,13 +4,13 @@
 // WordPress's, word for word, and no answer turns anyone away (owner,
 // 2026-12-08). The form posts to /api/apply with the résumé; forms.js wires it up.
 //
-// The form shows only once FileDrop is set up (owner, 2026-12-08: "Form hidden
-// until FileDrop"); until then, and after the closing day, a box says how to
-// apply by email instead.
+// The form shows only once FileDrop takes job applications (owner, 2026-12-08:
+// "Form hidden until FileDrop"; lib/filedrop.ts, fileDropTakesApplications);
+// until then, and after the closing day, a box says how to apply by email instead.
 import { site } from '../data/site';
 import { todayInOrg } from '../lib/dates';
 import { MAX_MESSAGE, MAX_TEXT } from '../lib/enquiry';
-import { fileDropConfigured } from '../lib/filedrop';
+import { fileDropTakesApplications } from '../lib/filedrop';
 import { conversionFor } from '../lib/form-conversions';
 import {
   EXPERIENCE_SETTINGS,
@@ -31,13 +31,13 @@ const job: JobSection = { title, ...rest };
 
 const slug = Astro.params.slug ?? '';
 const closed = isClosed(job, todayInOrg());
-const formOn = !closed && fileDropConfigured();
+const formOn = !closed && fileDropTakesApplications();
 const location = locationText(job);
 const badges = [location, payText(job), employmentText(job)].filter(Boolean);
 const id = (name: string) => `job${index}-${name}`;
 const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Application: ${title || 'a job at Safe Harbours'}`)}`;
 ---
-<div class="page-hero job-hero" id={index === 0 ? 'apply' : undefined}>
+<div class="page-hero job-hero">
   <div class="grid-container">
     <div class="overlay"></div>
     {bg && <div class="background-image" style={`background-image: ${bg};`}></div>}
@@ -53,7 +53,9 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
           )}
         </div>
       </div>
-      <div class="cell medium-12 large-5">
+      {/* Where "Start Application" buttons (#apply) and WordPress's old links (#application-form-top) land. */}
+      <div class="cell medium-12 large-5" id="apply">
+        <div id="application-form-top" tabindex="-1"></div>
         {closed ? (
           <div class="job-apply-card">
             <h2>Applications have closed</h2>
@@ -71,7 +73,6 @@ const mailto = `mailto:${site.recruitmentEmail}?subject=${encodeURIComponent(`Ap
           </div>
         ) : (
           <div class="gform_wrapper gravity-theme gform-theme--no-framework">
-            {index === 0 && <div id="application-form-top" tabindex="-1"></div>}
             <div class="gform_heading">
               <h2 class="gform_title">Apply for this job</h2>
               <p class="gform_required_legend">"<span class="gfield_required gfield_required_asterisk">*</span>" indicates required fields</p>

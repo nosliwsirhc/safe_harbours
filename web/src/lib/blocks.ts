@@ -11,6 +11,7 @@
 // blocks.test.ts fails if a kind here has no renderer.
 //
 // This module must stay free of `cloudflare:workers` so it can be unit-tested.
+import { isRecord } from './plain-object';
 import { sanitizeRich, sanitizeUrl, toPlainText } from './sanitize';
 
 /**
@@ -438,10 +439,6 @@ export type CleanBlocksResult = { ok: true; blocks: KindAndBody[] } | { ok: fals
 export const UNREADABLE_SAVE = 'One of the sections could not be read, so nothing was saved. Reload the page and try again.';
 
 const MAX_ITEMS = 200;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 /** One stored value, as a set key: section type + where the field sits + the value. */
 function valueKey(kind: string, path: string, value: unknown): string {

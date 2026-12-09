@@ -96,8 +96,9 @@
       var v = String(el.value || '').trim();
       if (el.hasAttribute('required') && !v) { errs.push({ el: el, msg: 'Required' }); continue; }
       if (el.type === 'file') { var fp = fileProblem(el); if (fp) errs.push({ el: el, msg: fp }); continue; }
-      // A number box checks its own min, max and step.
-      if (v && el.type === 'number' && el.validity && !el.validity.valid) { errs.push({ el: el, msg: el.getAttribute('data-err') || 'Enter a number' }); continue; }
+      // A number box checks its own min, max and step. Its value reads as empty
+      // when what was typed is not a number ("2 yrs"), so check it either way.
+      if (el.type === 'number' && el.validity && !el.validity.valid) { errs.push({ el: el, msg: el.getAttribute('data-err') || 'Enter a number' }); continue; }
       if (v && (el.type === 'email' || el.name === 'email') && !isValidEmail(v)) { errs.push({ el: el, msg: 'Enter a valid email address' }); continue; }
       if (v && (el.type === 'tel' || el.name === 'phone') && !isValidPhone(v)) { errs.push({ el: el, msg: 'Enter a 10-digit phone number' }); continue; }
     }

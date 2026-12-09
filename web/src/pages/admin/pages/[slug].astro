@@ -36,8 +36,9 @@ const path = jobOf(page.blocks) ? `/careers/${slug}` : `/${slug}`;
 const previewSrc = `${path}?preview=1`;
 
 // Campaign pages get the full general-purpose palette plus a lead-capture hero,
-// and the job section that makes the page a job page.
-const palette = [...ALL_KINDS, 'heroForm', 'jobApplication'];
+// the columns of lists a job page uses, and the job section that makes the page
+// a job page.
+const palette = [...ALL_KINDS, 'columnLists', 'heroForm', 'jobApplication'];
 const composerConfig = {
   config: { palette, single: null, numbered: false, addLabel: null },
   specs: specsForEditor(),

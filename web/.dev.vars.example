@@ -22,12 +22,15 @@ CONTACT_FROM=Safe Harbours <noreply@safeharbours.ca>
 
 # FileDrop: a signed copy of each contact and foster-parent enquiry, and each job
 # application with its résumé (lib/filedrop.ts). Off while FILEDROP_ENQUIRY_KEY is
-# unset, and job pages show "email us your résumé" instead of their form until
-# both are set. FileDrop gives the key (whsec_...) and its address (no path).
+# unset. FileDrop gives the key (whsec_...) and its address (no path).
+# Job pages show "email us your résumé" instead of their form until
+# FILEDROP_JOB_APPLICATIONS=on as well: set it only once FileDrop's job
+# applicants are live, or FileDrop refuses every application.
 # ALERT_TO (comma-separated) is told when something doesn't reach FileDrop;
-# without it, CONTACT_TO is. Production: Worker secrets.
+# without it, CONTACT_TO is (HR_TO for job applications). Production: Worker secrets.
 # FILEDROP_URL=
 # FILEDROP_ENQUIRY_KEY=
+# FILEDROP_JOB_APPLICATIONS=
 # ALERT_TO=
 
 # The /admin password for local work (a single shared secret). Production signs

@@ -7,7 +7,9 @@
 // Pure: no Worker bindings, so it can be tested on its own.
 import { escapeUTF8 } from 'entities';
 import { site } from '../data/site';
-import { BLOCK_SPECS, EMPLOYMENT_TYPES, cleanDate, isBlockKind, type FieldSpec } from './blocks';
+import { BLOCK_SPECS, EMPLOYMENT_TYPES, cleanDate, isBlockKind, type FieldSpec, type KindAndBody as Block } from './blocks';
+import { orgUtcOffset } from './dates';
+import { isRecord } from './plain-object';
 import { toPlainText } from './sanitize';
 
 /** The section that makes a page a job page. */
@@ -26,14 +28,6 @@ export interface JobSection {
   closes?: string;
   bg?: string;
 }
-
-/** A section as a page stores it. */
-interface Block {
-  kind: string;
-  body: string;
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -163,7 +157,8 @@ export function jobPostingSchema(args: { job: JobSection; pageTitle: string; blo
     title,
     description,
     datePosted: posted,
-    ...(closes ? { validThrough: `${closes}T23:59` } : {}),
+    // The end of the closing day, in the office's time zone.
+    ...(closes ? { validThrough: `${closes}T23:59:59${orgUtcOffset(closes)}` } : {}),
     employmentType: types.length === 1 ? types[0] : types,
     hiringOrganization: { '@type': 'Organization', name: site.legalName, sameAs: site.url },
     jobLocation: {

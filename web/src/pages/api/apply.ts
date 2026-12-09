@@ -12,7 +12,7 @@ import { site } from '../../data/site';
 import { thankYouPathFor } from '../../lib/content';
 import { renderEmail } from '../../lib/email';
 import { MAX_MESSAGE, MAX_TEXT } from '../../lib/enquiry';
-import { forwardApplicationToFileDrop, keepAliveFrom } from '../../lib/filedrop';
+import { fileDropTakesApplications, forwardApplicationToFileDrop, keepAliveFrom } from '../../lib/filedrop';
 import { isValidEmail, isValidPhone, oneLine, textField } from '../../lib/form';
 import { JOB_APPLICATION_ROLE, MAX_RESUME_BYTES, RESUME_REFUSED, applicationRows, checkResume, readApplication, sha256Hex, type Applicant } from '../../lib/job-application';
 import { jobOf, jobTitle, locationText } from '../../lib/job-pages';
@@ -33,15 +33,47 @@ const LOG = '[apply]';
 
 const fail = (error: string, status: number) => json({ ok: false, error }, status);
 
+/**
+ * The request's body, read no further than `max` bytes: null when it is larger.
+ * The browser's stated length is not relied on, since a request may come without one.
+ */
+async function readCapped(request: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    body.set(part, at);
+    at += part.byteLength;
+  }
+  return body;
+}
+
 export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
-  const type = (request.headers.get('content-type') ?? '').toLowerCase();
-  const length = Number(request.headers.get('content-length') ?? '');
-  if (!type.startsWith('multipart/form-data') || !Number.isInteger(length) || length <= 0) return fail('Invalid request.', 400);
-  if (length > MAX_REQUEST_BYTES) return fail(RESUME_REFUSED, 413);
+  // Off, like the form, until FileDrop takes job applications (owner, 2026-12-08: "Form hidden until FileDrop").
+  if (!fileDropTakesApplications()) return fail(`This form is not available right now. Please email your résumé to ${site.recruitmentEmail}.`, 503);
+  const type = request.headers.get('content-type') ?? '';
+  if (!type.toLowerCase().startsWith('multipart/form-data')) return fail('Invalid request.', 400);
+  // A stated length over the limit is refused before reading anything.
+  if (Number(request.headers.get('content-length') ?? '0') > MAX_REQUEST_BYTES) return fail(RESUME_REFUSED, 413);
 
   let form: FormData;
   try {
-    form = await request.formData();
+    const body = await readCapped(request, MAX_REQUEST_BYTES);
+    if (!body) return fail(RESUME_REFUSED, 413);
+    form = await new Response(body, { headers: { 'content-type': type } }).formData();
   } catch {
     return fail('Invalid request.', 400);
   }
@@ -73,7 +105,8 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   // Not cut: an address cut short could still look valid. Too long is refused below.
   const email = textField(get('email'), 1000);
   const phone = textField(get('phone'), 40);
-  const message = get('msg').trim();
+  // A browser sends a note's line breaks as two characters but counts them as one against the box's limit.
+  const message = get('msg').replace(/\r\n?/g, '\n').trim();
   if (message.length > MAX_MESSAGE) {
     return fail(`Your note is too long (${MAX_MESSAGE.toLocaleString('en-CA')} characters at most). Please shorten it and send again.`, 422);
   }

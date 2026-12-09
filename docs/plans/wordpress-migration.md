@@ -115,7 +115,10 @@ One pull request each.
    application and its résumé (its plan for job applicants, section 11): HR
    gets an email with the résumé attached (`HR_TO`, until it is set the enquiry
    mailbox); FileDrop gets the application, then the résumé at the one-time
-   address it answers with. The WordPress job page comes over as an unpublished
+   address it answers with. The form shows only once `FILEDROP_JOB_APPLICATIONS`
+   is `on` as well as FileDrop's key and address, because FileDrop takes job
+   applications only after its candidates work ships; until then a job page says
+   to email a résumé. The WordPress job page comes over as an unpublished
    job page at the same address (`web/db/seed-job-pages.sql`), for the owner to
    check and publish.
 6. Tracking settings, the article layout, the feed and the "page not found" page.
@@ -123,6 +126,8 @@ One pull request each.
    spam-check keys, the tag ids, the final import, the domain. Also: list the
    deployed `redirects` table and re-enter any redirect saved before the strict
    rule of #63 (the redirect screen now refuses what such a row may hold).
+   Set `FILEDROP_JOB_APPLICATIONS=on` only once FileDrop's job applicants are
+   live, and `HR_TO` to HR's address.
 
 ## Redirects to add at go-live
 

@@ -54,7 +54,7 @@ describe('reading the answers', () => {
   });
 
   it('reads anything missing or unexpected as not answered, and an unticked box as not answered, never "no"', () => {
-    expect(form({ cywDiploma: 'maybe', settings: ['school', 'nowhere', 'school'], settingsOther: 'kept only with Other', preference: 'weekends' })).toEqual({
+    expect(form({ cywDiploma: 'maybe', settings: ['school', 'nowhere', 'school'], settingsOther: '  ', preference: 'weekends' })).toEqual({
       cywDiploma: null,
       atRiskExperience: null,
       experienceYears: null,
@@ -66,10 +66,15 @@ describe('reading the answers', () => {
     });
   });
 
+  it('counts what is typed for "other" as ticking Other', () => {
+    expect(form({ settings: ['school'], settingsOther: ' Summer camp ' })).toMatchObject({ settings: ['school', 'other'], settingsOther: 'Summer camp' });
+  });
+
   it('takes 0 to 60 years, to one decimal place', () => {
     expect(experienceYears('0')).toBe(0);
     expect(experienceYears(' 60 ')).toBe(60);
     expect(experienceYears('2.04')).toBe(2);
+    expect(experienceYears('.5')).toBe(0.5);
     expect(experienceYears('61')).toBeNull();
     expect(experienceYears('-1')).toBeNull();
     expect(experienceYears('five')).toBeNull();
@@ -104,7 +109,9 @@ describe('the résumé', () => {
 
   it('sends a plain name instead of one with a control or invisible character, or over 255 characters', () => {
     expect(checkResume('cv\n.pdf', PDF)?.fileName).toBe('resume.pdf');
-    expect(checkResume('cv‮fdp.exe.pdf', PDF)?.fileName).toBe('resume.pdf');
+    expect(checkResume('cv\u202Efdp.exe.pdf', PDF)?.fileName).toBe('resume.pdf');
+    expect(checkResume('../../cv.pdf', PDF)?.fileName).toBe('resume.pdf');
+    expect(checkResume('C:\\cv.pdf', PDF)?.fileName).toBe('resume.pdf');
     expect(checkResume(`${'a'.repeat(252)}.pdf`, PDF)?.fileName).toBe('resume.pdf');
     expect(checkResume(`${'a'.repeat(251)}.pdf`, PDF)?.fileName).toBe(`${'a'.repeat(251)}.pdf`);
     expect(checkResume('Émilie Côté.docx', DOCX)?.fileName).toBe('Émilie Côté.docx');

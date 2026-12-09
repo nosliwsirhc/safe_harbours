@@ -12,12 +12,14 @@
 // and network failures are retried; anything else is not. A job application's
 // résumé is then uploaded straight to the one-time address FileDrop answers
 // with. If FileDrop never takes something, an alert email with it goes to
-// ALERT_TO (or the team's address), so it can be entered by hand.
+// ALERT_TO (or, without it, to whoever got the email: the team or HR), so
+// nothing is lost.
 //
 // Adapted from the sister site's tested sender, which follows the same rules.
 import { fileDropBody, type Enquiry } from './enquiry';
 import { applicationBody, type Applicant, type ResumeDeclaration } from './job-application';
-import { contactTo, resendApiKey, sendEmail } from './resend';
+import { isRecord } from './plain-object';
+import { contactTo, hrTo, resendApiKey, sendEmail } from './resend';
 import { importWebhookKey, signWebhook } from './webhook-signature';
 import { workerSetting } from './worker-env';
 
@@ -30,8 +32,9 @@ const MAX_BODY_BYTES = 32 * 1024;
 // Cloudflare keeps background work alive for about 30 seconds after the reply.
 // Attempts stop starting after the budget, leaving time for the alert.
 const ENQUIRY_BUDGET_MS = 17_000;
-// A job application: the post, the résumé's upload and its retries, together.
-const APPLICATION_BUDGET_MS = 24_000;
+// A job application: the post, the résumé's upload and its retries, together,
+// leaving time for the alert (its email may take up to 10 seconds).
+const APPLICATION_BUDGET_MS = 20_000;
 // Of which the first post may take at most this long, leaving time to upload.
 const APPLICATION_POST_BUDGET_MS = 10_000;
 const ATTEMPT_TIMEOUT_MS = 6_000;
@@ -39,6 +42,8 @@ const ATTEMPT_TIMEOUT_MS = 6_000;
 const UPLOAD_TIMEOUT_MS = 8_000;
 // Waits before the second, third and fourth attempts.
 const BACKOFF_MS = [1_000, 2_000, 4_000];
+// Waits before the second and third upload of the résumé.
+const UPLOAD_BACKOFF_MS = [500, 1_000];
 
 /** A way to keep work running after the reply: the Worker's ctx.waitUntil. */
 export type KeepAlive = (work: Promise<unknown>) => void;
@@ -50,9 +55,15 @@ export function keepAliveFrom(locals: unknown): KeepAlive | undefined {
   return waitUntil ? (work) => { waitUntil(work); } : undefined;
 }
 
-/** True when FileDrop is set up: the job form is shown only then (owner, 2026-12-08: "Form hidden until FileDrop"). */
-export function fileDropConfigured(): boolean {
-  return workerSetting('FILEDROP_ENQUIRY_KEY') !== '' && workerSetting('FILEDROP_URL') !== '';
+/**
+ * True when FileDrop takes job applications: it is set up, and
+ * FILEDROP_JOB_APPLICATIONS is "on". FileDrop's job applicants come after its
+ * enquiries; until that part of FileDrop is live it refuses every application,
+ * so turning on the enquiry copy must not turn on the job form. The form is
+ * shown only when this is true (owner, 2026-12-08: "Form hidden until FileDrop").
+ */
+export function fileDropTakesApplications(): boolean {
+  return workerSetting('FILEDROP_ENQUIRY_KEY') !== '' && workerSetting('FILEDROP_URL') !== '' && workerSetting('FILEDROP_JOB_APPLICATIONS').toLowerCase() === 'on';
 }
 
 /** Why something didn't reach FileDrop: for the log and the alert, never holding anything the visitor typed. */
@@ -70,7 +81,6 @@ interface Answer {
 }
 
 const isFailure = (x: Answer | Failure): x is Failure => 'reason' in x;
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isJson = (res: Response) => (res.headers.get('content-type') ?? '').toLowerCase().includes('json');
 // Let go of an answer's body without reading it, so it doesn't hold a connection.
 const discard = (res: Response) => res.body?.cancel().catch(() => undefined);
@@ -116,8 +126,8 @@ async function signingKey(): Promise<CryptoKey | Failure> {
 }
 
 /** A 4xx or 3xx answer: the same request would get the same answer. */
-function refused(status: number, code: string, hand: string): Failure {
-  const reason = `FileDrop refused it: HTTP ${status}${code ? ` (${code})` : ''}.`;
+function refused(status: number, code: string, field: string, hand: string): Failure {
+  const reason = `FileDrop refused it: HTTP ${status}${code ? ` (${code}${field ? `, ${field}` : ''})` : ''}.`;
   if (status === 401) return { reason, todo: `FileDrop did not accept the website's signature: FILEDROP_ENQUIRY_KEY on the Worker does not match the key FileDrop has for this website, or the Worker's clock is off. ${hand}` };
   if (status === 403 || status === 429) return { reason, todo: `FileDrop's firewall turned it away (${status === 429 ? 'too many requests' : 'blocked'}). ${hand}` };
   if (status === 404 || (status >= 300 && status < 400)) return { reason, todo: `Check FILEDROP_URL on the Worker: it should be FileDrop's address, such as https://<FileDrop host>, with no path. ${hand}` };
@@ -129,7 +139,7 @@ function filed(answer: Answer, hand: string): Failure | null {
   if (answer.status === 200 || answer.status === 201) {
     if (isRecord(answer.body)) return null;
   } else if (answer.status < 200 || answer.status >= 300) {
-    return refused(answer.status, answer.code, hand);
+    return refused(answer.status, answer.code, answer.field, hand);
   }
   return { reason: `The address in FILEDROP_URL answered HTTP ${answer.status}, which is not an answer from FileDrop.`, todo: `Check FILEDROP_URL on the Worker: it should be FileDrop's address, with no path. ${hand}` };
 }
@@ -140,6 +150,7 @@ function filed(answer: Answer, hand: string): Failure | null {
  * first other answer, or why it never gave one.
  */
 async function deliver(url: string, key: CryptoKey, id: string, body: string, deadline: number, log: string, hand: string): Promise<Answer | Failure> {
+  if (deadline - Date.now() < 1_000) return { reason: 'There was no time left to reach FileDrop.', todo: hand };
   let last: Failure;
   for (let attempt = 0; ; attempt++) {
     const left = deadline - Date.now();
@@ -204,8 +215,8 @@ async function sendEnquiry(enquiry: Enquiry, log: string): Promise<Failure | nul
 // Job applications, and their résumé
 // ---------------------------------------------------------------------------
 
-const APPLICATION_BY_HAND = "Enter the application in FileDrop by hand, with the résumé from HR's email.";
-const RESUME_BY_HAND = "FileDrop has the application but not its résumé. Add the résumé from HR's email to it in FileDrop.";
+const APPLICATION_BY_HAND = "FileDrop does not have this application. HR's email has it, with the résumé attached: work from that email.";
+const RESUME_BY_HAND = "FileDrop has the application but not its résumé (it shows \"Résumé not received\"). The résumé is attached to HR's email.";
 
 /** The résumé as checked by api/apply.ts: what FileDrop is told, and the exact bytes. */
 export interface ResumeFile {
@@ -279,6 +290,9 @@ async function uploadResume(upload: Upload, bytes: Uint8Array<ArrayBuffer>, dead
       console.error(`${log} The résumé upload ${why} on attempt ${attempt + 1}:`, err instanceof Error ? err.message : err);
       reason = `The résumé's upload ${why} (${attempt + 1} ${attempt ? 'tries' : 'try'}).`;
     }
+    const wait = UPLOAD_BACKOFF_MS[attempt] as number | undefined;
+    if (wait === undefined || deadline - Date.now() < wait + 2_000) break;
+    await sleep(wait);
   }
   return { result: 'failed', reason };
 }
@@ -303,7 +317,7 @@ async function sendApplication(applicant: Applicant, resume: ResumeFile | null, 
   if (isFailure(answer)) return answer;
   // FileDrop refused the résumé, and so filed nothing: send the application
   // without it. HR's email has the file.
-  if (resume && answer.status === 422 && answer.field.startsWith('resume.')) {
+  if (resume && answer.status === 422 && (answer.field.startsWith('resume.') || answer.code === 'resume_not_accepted')) {
     console.error(`${log} FileDrop would not take the résumé (${answer.code}, ${answer.field}); sending the application without it.`);
     resume = null;
     body = applicationBody(applicant, null);
@@ -326,7 +340,9 @@ async function sendApplication(applicant: Applicant, resume: ResumeFile | null, 
     const put = await uploadResume(upload, resume.bytes, deadline, log);
     if (put.result === 'done') return null;
     if (put.result === 'failed' || round === 1) return { reason: put.reason, todo: RESUME_BY_HAND };
-    const again = await deliver(url, key, id, body, deadline, log, RESUME_BY_HAND);
+    // A fresh address is worth asking for only with time left to upload to it.
+    if (deadline - Date.now() < 4_000) return { reason: `${put.reason} There was no time left to ask FileDrop for a fresh address.`, todo: RESUME_BY_HAND };
+    const again = await deliver(url, key, id, body, deadline - 2_000, log, RESUME_BY_HAND);
     if (isFailure(again)) return { reason: `${put.reason} Then: ${again.reason}`, todo: RESUME_BY_HAND };
     const notAgain = filed(again, RESUME_BY_HAND);
     if (notAgain) return { reason: `${put.reason} Then: ${notAgain.reason}`, todo: RESUME_BY_HAND };
@@ -346,6 +362,8 @@ interface Kind {
   intro: string;
   /** Who the website's own email went to. */
   emailTo: string;
+  /** Where the alert goes when ALERT_TO is not set: whoever already gets these. */
+  alertFallback: () => string;
   /** "enquiry" / "application". */
   noun: string;
 }
@@ -355,6 +373,7 @@ const ENQUIRY: Kind = {
   subject: 'Website enquiry not saved in FileDrop',
   intro: "An enquiry from the website's contact form did not reach FileDrop.",
   emailTo: 'the team',
+  alertFallback: contactTo,
   noun: 'enquiry',
 };
 
@@ -363,6 +382,7 @@ const APPLICATION: Kind = {
   subject: 'Job application not fully saved in FileDrop',
   intro: "A job application from the website's job form did not fully reach FileDrop.",
   emailTo: 'HR',
+  alertFallback: hrTo,
   noun: 'application',
 };
 
@@ -374,7 +394,7 @@ async function alert(kind: Kind, failure: Failure, text: string, emailSent: Prom
     return;
   }
   const listed = workerSetting('ALERT_TO').split(',').map((s) => s.trim()).filter(Boolean);
-  const to = listed.length > 0 ? listed : [contactTo()];
+  const to = listed.length > 0 ? listed : [kind.alertFallback()];
   // The email usually finished long ago; don't let a hung one hold the alert.
   const sent = await Promise.race([emailSent, sleep(3_000).then(() => null)]);
   const emailLine =
@@ -419,10 +439,12 @@ export function forwardToFileDrop(keepAlive: KeepAlive | undefined, enquiry: Enq
 
 /**
  * Send a job application to FileDrop in the background, then upload its résumé
- * to the address FileDrop answers with, if FileDrop is set up. `text` is the
+ * to the address FileDrop answers with, if FileDrop takes job applications
+ * (fileDropTakesApplications). `text` is the
  * application as HR's email shows it, and `emailSent` whether that email (with
  * the résumé) went out, both for the alert. Never throws.
  */
 export function forwardApplicationToFileDrop(keepAlive: KeepAlive | undefined, applicant: Applicant, resume: ResumeFile | null, text: string, emailSent: Promise<boolean>): void {
+  if (!fileDropTakesApplications()) return;
   start(keepAlive, APPLICATION, () => sendApplication(applicant, resume, APPLICATION.log), text, emailSent);
 }

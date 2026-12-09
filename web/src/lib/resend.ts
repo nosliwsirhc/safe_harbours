@@ -20,11 +20,15 @@ export interface EmailAttachment {
   content: string;
 }
 
-/** Bytes as base64, for an attachment. In pieces: one call per byte would overflow the call stack. */
+/**
+ * Bytes as base64, for an attachment. In pieces whose size divides by 3, so each
+ * encodes on its own and no 10 MB intermediate text is built; and a piece at a
+ * time, since passing every byte to one call would overflow the call stack.
+ */
 export function toBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(binary);
+  const parts: string[] = [];
+  for (let i = 0; i < bytes.length; i += 0x6000) parts.push(btoa(String.fromCharCode(...bytes.subarray(i, i + 0x6000))));
+  return parts.join('');
 }
 
 export interface EmailMessage {

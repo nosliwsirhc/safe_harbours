@@ -2,8 +2,8 @@
 // A job page: a campaign page with a "Job details and application form"
 // section (lib/job-pages.ts), served at /careers/<address> like the WordPress
 // job pages were. Live from D1, like every campaign page; the draft is shown only
-// in the signed-in editor's preview (?preview=1). Any other campaign page is not
-// found here: it lives at /<address> (pages/[...slug].astro).
+// in the signed-in editor's preview (?preview=1). Any other campaign page is
+// sent to /<address> (pages/[...slug].astro).
 export const prerender = false;
 
 import ThemeLayout from '../../layouts/ThemeLayout.astro';
@@ -11,7 +11,7 @@ import BlockRenderer from '../../components/BlockRenderer.astro';
 import { site } from '../../data/site';
 import { isAuthed } from '../../lib/admin';
 import { todayInOrg } from '../../lib/dates';
-import { fileDropConfigured } from '../../lib/filedrop';
+import { fileDropTakesApplications } from '../../lib/filedrop';
 import { jobOf, jobPostingSchema } from '../../lib/job-pages';
 import { getPageForView, getPublishedPageCached } from '../../lib/landing-pages';
 import { isReservedSlug } from '../../lib/reserved-slugs';
@@ -22,8 +22,11 @@ if (isReservedSlug(slug)) return new Response('Not found', { status: 404 });
 
 const preview = Astro.url.searchParams.get('preview') === '1' && (await isAuthed(Astro.request));
 const page = preview ? await getPageForView(slug, true) : await getPublishedPageCached(slug);
-const job = page ? jobOf(page.blocks) : null;
-if (!page || !job) return new Response('Page not found', { status: 404 });
+if (!page) return new Response('Page not found', { status: 404 });
+const job = jobOf(page.blocks);
+// A campaign page without a job section lives at /<address>: send it there
+// (the editor's preview follows when the section is taken out).
+if (!job) return Astro.redirect(`/${slug}${preview ? '?preview=1' : ''}`, 302);
 
 // What search engines are told about the job (none once it has closed).
 const posting = jobPostingSchema({
@@ -32,7 +35,7 @@ const posting = jobPostingSchema({
   blocks: page.blocks,
   url: `${site.url}/careers/${slug}`,
   today: todayInOrg(),
-  directApply: fileDropConfigured(),
+  directApply: fileDropTakesApplications(),
 });
 ---
 <ThemeLayout name="landing" title={page.title || 'Careers | Safe Harbours'} description={page.description} noindex={page.noindex}>

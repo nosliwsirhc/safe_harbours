@@ -9,6 +9,7 @@
 // 1 byte to 10 MB, its SHA-256), which the website then uploads to the address
 // FileDrop answers with (lib/filedrop.ts).
 import { MAX_TEXT, answerText, fileDropText, screeningAnswer } from './enquiry';
+import { textField } from './form';
 
 /** The form's key (data-role): conversion settings and the email's tag. */
 export const JOB_APPLICATION_ROLE = 'Job application';
@@ -54,7 +55,7 @@ export interface Application {
   experienceYears: number | null;
   /** Empty when not answered. */
   settings: ExperienceSetting[];
-  /** Only with "other" in `settings`; '' otherwise. */
+  /** What "other" was; '' when not given. Typing it counts as ticking "Other". */
   settingsOther: string;
   preference: Preference | null;
   /** A ticked box is true. An unticked box says nothing, so it is not answered (null), never "no". */
@@ -74,7 +75,8 @@ export interface Applicant {
 /** Years as typed, or null when blank or not a number from 0 to 60 (rounded to one decimal place). */
 export function experienceYears(value: string): number | null {
   const s = value.trim();
-  if (!/^\d{1,3}(\.\d+)?$/.test(s)) return null;
+  // "4", "4.5" and ".5", as a number box sends them.
+  if (!/^(\d{1,3}(\.\d+)?|\.\d+)$/.test(s)) return null;
   const years = Math.round(Number(s) * 10) / 10;
   return years <= MAX_EXPERIENCE_YEARS ? years : null;
 }
@@ -86,6 +88,10 @@ export function experienceYears(value: string): number | null {
  */
 export function readApplication(get: (name: string) => string, getAll: (name: string) => string[]): Application {
   const chosen = new Set(getAll('settings'));
+  // The box for "other" is always on screen: what someone types in it counts,
+  // whether or not they also ticked "Other".
+  const settingsOther = textField(get('settingsOther'), MAX_TEXT);
+  if (settingsOther) chosen.add('other');
   const settings = EXPERIENCE_SETTINGS.map(([value]) => value).filter((value) => chosen.has(value));
   const preference = get('preference');
   const ticked = (name: string) => (get(name) === 'yes' ? true : null);
@@ -94,7 +100,7 @@ export function readApplication(get: (name: string) => string, getAll: (name: st
     atRiskExperience: screeningAnswer(get('atRiskExperience')),
     experienceYears: experienceYears(get('experienceYears')),
     settings,
-    settingsOther: settings.includes('other') ? get('settingsOther').trim().slice(0, MAX_TEXT) : '',
+    settingsOther,
     preference: PREFERENCES.some(([value]) => value === preference) ? (preference as Preference) : null,
     canCommuteOrRelocate: ticked('canCommuteOrRelocate'),
     consentToChecks: ticked('consentToChecks'),
@@ -135,8 +141,8 @@ const EMPTY_ZIP = [0x50, 0x4b, 0x05, 0x06];
 
 // Characters that don't belong in a file name: control characters (a line break),
 // invisible formatting ones (a right-to-left mark can disguise ".exe" as ".pdf"),
-// and the line and paragraph separators.
-const UNSAFE_NAME = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+// the line and paragraph separators, and folder separators.
+const UNSAFE_NAME = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\]/u;
 
 /**
  * Check the file as FileDrop will: its name ends in .pdf or .docx and its first
