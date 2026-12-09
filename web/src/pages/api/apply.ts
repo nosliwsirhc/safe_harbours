@@ -130,7 +130,15 @@ export const POST: APIRoute = async ({ request, clientAddress, locals }) => {
   const location = job ? locationText(job) : 'Ontario';
 
   const application = readApplication(get, getAll);
-  const applicant: Applicant = { first, last, email, phone, message, application };
+  const applicant: Applicant = {
+    first,
+    last,
+    email,
+    phone,
+    message,
+    application,
+    job: page && job ? { title: jobName, url: `${site.url}/careers/${slug}` } : null,
+  };
   const rows = applicationRows(application, location);
   const fullName = `${first} ${last}`;
 

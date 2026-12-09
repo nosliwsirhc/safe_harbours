@@ -63,6 +63,13 @@ export interface Application {
   consentToChecks: boolean | null;
 }
 
+/** The job page someone applied from, as FileDrop shows it ("Applied for"). */
+export interface AppliedFor {
+  title: string;
+  /** The page's address, https://… */
+  url: string;
+}
+
 export interface Applicant {
   first: string;
   last: string;
@@ -70,7 +77,12 @@ export interface Applicant {
   phone: string;
   message: string;
   application: Application;
+  /** Null when the job page is not known (it was unpublished before the application arrived). */
+  job: AppliedFor | null;
 }
+
+/** FileDrop's limit for the job page's address. */
+const MAX_URL = 2048;
 
 /** Years as typed, or null when blank or not a number from 0 to 60 (rounded to one decimal place). */
 export function experienceYears(value: string): number | null {
@@ -194,7 +206,8 @@ export function applicationRows(a: Application, location: string): { label: stri
 
 /**
  * The JSON FileDrop takes (enquiry.job_application). Blank fields and
- * unanswered questions are left out; `resume` only when one is being sent.
+ * unanswered questions are left out; `job` names the job page the person
+ * applied from; `resume` only when one is being sent.
  */
 export function applicationBody(a: Applicant, resume: ResumeDeclaration | null): string {
   const data: Record<string, unknown> = {};
@@ -211,6 +224,10 @@ export function applicationBody(a: Applicant, resume: ResumeDeclaration | null):
   const other = fileDropText(answers.settingsOther);
   if (answers.settings.includes('other') && other) application.settingsOther = other;
   if (Object.keys(application).length > 0) data.application = application;
+  // Which job: both a title and an https:// address, within FileDrop's limits, or nothing.
+  const title = a.job ? fileDropText(a.job.title).slice(0, MAX_TEXT).trimEnd() : '';
+  const url = a.job ? fileDropText(a.job.url) : '';
+  if (title && url.startsWith('https://') && url.length <= MAX_URL) data.job = { title, url };
   if (resume) data.resume = { fileName: resume.fileName, contentType: resume.contentType, contentLength: resume.contentLength, sha256: resume.sha256 };
   return JSON.stringify({ type: 'enquiry.job_application', data });
 }

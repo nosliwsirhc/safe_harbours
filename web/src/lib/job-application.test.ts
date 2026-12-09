@@ -129,6 +129,7 @@ const applicant = (over: Partial<Applicant> = {}): Applicant => ({
   phone: '(905) 555-0100',
   message: '',
   application: form({}),
+  job: null,
   ...over,
 });
 
@@ -152,6 +153,21 @@ describe('what FileDrop gets', () => {
         resume: { fileName: 'cv.pdf', contentType: RESUME_TYPES.pdf, contentLength: 8, sha256: 'a'.repeat(64) },
       },
     });
+  });
+
+  it('names the job page the person applied from, when it is known and complete', () => {
+    const job = { title: 'Child and Youth Worker', url: 'https://www.example.org/careers/child-and-youth-worker' };
+    const body = (a: Applicant) => (JSON.parse(applicationBody(a, null)) as { data: Record<string, unknown> }).data;
+    expect(body(applicant({ job })).job).toEqual(job);
+    expect(body(applicant({ job: null }))).not.toHaveProperty('job');
+    expect(body(applicant({ job: { ...job, title: ' ' } }))).not.toHaveProperty('job');
+    expect(body(applicant({ job: { ...job, url: 'http://www.example.org/careers/x' } }))).not.toHaveProperty('job');
+    // Within FileDrop's limits: the title cut to 254, an address over 2,048 left out, no NUL, no other keys.
+    expect((body(applicant({ job: { ...job, title: `${'a'.repeat(253)} b` } })).job as { title: string }).title).toBe('a'.repeat(253));
+    expect(body(applicant({ job: { ...job, url: `https://www.example.org/${'x'.repeat(2025)}` } }))).not.toHaveProperty('job');
+    expect(body(applicant({ job: { ...job, url: `https://www.example.org/${'x'.repeat(2024)}` } })).job).toBeDefined();
+    expect(body(applicant({ job: { ...job, title: 'Cook\u0000' } })).job).toEqual({ ...job, title: 'Cook' });
+    expect(body(applicant({ job: { ...job, extra: 'x' } as typeof job })).job).toEqual(job);
   });
 
   it('leaves out blank fields, the NUL character, and the answers and résumé when there are none', () => {

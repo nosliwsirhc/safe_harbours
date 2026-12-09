@@ -114,7 +114,8 @@ One pull request each.
 5. *(#66, merged)* Job pages and the application form, following FileDrop's rules for a job
    application and its résumé (its plan for job applicants, section 11): HR
    gets an email with the résumé attached (`HR_TO`, until it is set the enquiry
-   mailbox); FileDrop gets the application, then the résumé at the one-time
+   mailbox); FileDrop gets the application with the job it was for (`job`,
+   added to FileDrop's §11 on 2026-12-08), then the résumé at the one-time
    address it answers with. The form shows only once `FILEDROP_JOB_APPLICATIONS`
    is `on` as well as FileDrop's key and address, because FileDrop takes job
    applications only after its candidates work ships; until then a job page says
