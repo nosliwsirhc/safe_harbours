@@ -1,8 +1,9 @@
 # Moving the site off WordPress
 
-Status: **plan agreed with the owner on 2026-12-08; work in progress.** The live
-site (www.safeharbours.ca) is still WordPress. This plan is how the site in this
-repository takes over everything WordPress does.
+Status: **done; live since 2026-12-09.** www.safeharbours.ca serves the site in
+this repository (see "Go-live" below). WordPress stays at WP Engine, unused, as the
+way back until it is retired. This plan is how the site took over everything
+WordPress did.
 
 ## What the owner asked for
 
