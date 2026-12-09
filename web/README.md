@@ -91,8 +91,10 @@ Exceptions: `careers.astro` (captured markup plus a "Current Openings" block),
 `resources.astro` and `resources/[slug].astro` (articles from the `articles`
 table; an article shows its author, reading time and a "Contents" list,
 `lib/article-contents.ts`), `[...slug].astro` and `careers/[slug].astro`
-(campaign and job pages from the `pages` table), `feed.ts` (the articles as an
-RSS feed at `/feed`) and `404.astro` (the "page not found" page; the page routes
+(campaign and job pages from the `pages` table), `feed.ts`, `sitemap.xml.ts`
+and `llms.txt.ts` (the articles as an RSS feed at `/feed`, the sitemap, and the
+guide for AI agents; each reads D1 and hands the rows to `lib/feed.ts`,
+`lib/sitemap.ts` or `lib/llms-txt.ts`, which write the file and are tested) and `404.astro` (the "page not found" page; the page routes
 send a person there with `Astro.rewrite('/404')`, and `lib/not-found.ts` keeps
 bots probing for files on a plain answer).
 
