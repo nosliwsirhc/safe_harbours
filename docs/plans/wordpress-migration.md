@@ -141,8 +141,9 @@ One pull request each.
 7. *(done 2026-12-09, see "Go-live" below)* The go-live checklist: deploys on,
    Cloudflare Access for editors, the spam-check keys, the tag ids, the final
    import, the domain. The deployed `redirects` table was empty, so nothing
-   needed re-entering. Still to do: set `FILEDROP_JOB_APPLICATIONS=on` only once
-   FileDrop's job applicants are live, and `HR_TO` to HR's address.
+   needed re-entering. `FILEDROP_JOB_APPLICATIONS=on` was set on 2026-12-09, once
+   FileDrop's job applicants were live; `HR_TO` stays unset (applications go to
+   the enquiry mailbox).
 
 ## Redirects added at go-live
 
@@ -222,20 +223,38 @@ Engine serves a valid certificate for `www`.
 - FileDrop accepted a signed test enquiry made with the website's key (201). The spam check rightly stops an automated browser, so the contact form itself waits for a person to try it.
 - Editor sign-in on `www.safeharbours.ca/admin` works (owner, 2026-12-09: "Admin works").
 
-**After the switch (2026-12-09):** the footer's credit and link to the former
-agency are removed (owner: "Remove it").
+**After the switch (2026-12-09):**
+- The footer's credit and link to the former agency are removed (owner: "Remove it").
+- **Job applications** are on. FileDrop's Releases thread confirmed that production
+  takes job applicants and résumés, so the Worker setting `FILEDROP_JOB_APPLICATIONS`
+  is `on`. The form shows on each published job page. `HR_TO` is unset, so
+  applications go to the enquiry mailbox. Nobody checked the flow by hand on
+  FileDrop's staging, so the first test application is the end-to-end check.
+- **The bare address** `safeharbours.ca` now redirects in Cloudflare. The owner
+  added the redirect rule in the dashboard ("You do it in the dashboard"), because
+  the deploy key can't manage redirect rules: wildcard `http*://safeharbours.ca/*`
+  to `https://www.safeharbours.ca/${2}`, 301, keeping the query string.
+  - The bare address's two A records (to WP Engine's addresses) were replaced
+    by one proxied CNAME to `wp.wpenginepowered.com`, the same as `www`. WP Engine
+    runs its own Cloudflare setup for custom domains, and only a CNAME makes
+    Cloudflare apply this zone's rules first. With proxied A records the rule
+    was skipped, and WP Engine answered with its own redirect to `http://www`.
+    Cloudflare's guide: "Since O2O is based on CNAME, it does not apply when an
+    A record is used" (developers.cloudflare.com, Cloudflare for SaaS, "How it works").
+  - Checked: http and https, the bare root and paths with a query, all go to
+    `https://www.safeharbours.ca/...` in one step. The mail records are unchanged.
+  - The way back: put back the two A records, `141.193.213.10` and
+    `141.193.213.11`, not proxied. WP Engine then redirects the bare address
+    as before.
 
 **Still to do:**
-- Bare `safeharbours.ca`: it still goes to WP Engine, which redirects to `www`.
-  The owner adds the Cloudflare redirect rule in the dashboard (2026-12-09:
-  "You do it in the dashboard"), because the deploy key can't manage redirect
-  rules: `http*://safeharbours.ca/*` to `https://www.safeharbours.ca/${2}`, 301,
-  keeping the query string. Then the bare address's DNS records are proxied, so
-  the rule takes effect. Done before WordPress is retired.
 - Google Search Console: submit `/sitemap.xml` for the new site.
-- Retire WordPress at WP Engine 30 days after the switch.
-- `FILEDROP_JOB_APPLICATIONS=on` once FileDrop takes job applicants, and `HR_TO`.
+- Retire WordPress at WP Engine 30 days after the switch (about 2027-01-08).
+  Both `www` and the bare address are answered by Cloudflare, by the Worker and by
+  the redirect rule, so neither needs WP Engine. Check both again after the site
+  is removed there.
 - FileDrop's Recruitment role for whoever handles enquiries (the owner gives it).
+- A first test job application with a résumé, then check it in FileDrop.
 
 ## To do outside this repository
 
