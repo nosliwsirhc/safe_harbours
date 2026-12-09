@@ -1,19 +1,14 @@
 ---
 // Site footer: logo, footer link menu, contact info, social menu, the newsletter
-// Gravity Form (bound by forms.js + Turnstile via #gform_wrapper_1), credits, and
+// Gravity Form (bound by forms.js + Turnstile via #gform_wrapper_1), copyright, and
 // the decorative SVG. Markup mirrors the captured theme; the only changes from the
 // original are: the meaningless server-sniffed `gf_browser_*` class is dropped,
-// and the NVISION backlink utm_source is derived from the current path.
+// and the former agency's credit and backlink are gone (owner, 2026-12-09).
 import SiteNav from './SiteNav.astro';
 import { footerMenu, socialMenu } from '../data/nav';
 
 interface Props { path: string }
 const { path } = Astro.props;
-
-// WordPress emitted the backlink utm with the page's own path (trailing slash).
-let utmPath = path.replace(/\/index\.html$/, '/').replace(/\.html$/, '/');
-if (!utmPath.endsWith('/')) utmPath += '/';
-const backlink = `//nvision.co/?utm_source=www.safeharbours.ca${utmPath}&utm_medium=client_backlink`;
 ---
 <footer class="site-footer">
   <div class="grid-container">
@@ -86,9 +81,6 @@ const backlink = `//nvision.co/?utm_source=www.safeharbours.ca${utmPath}&utm_med
         <div class="grid-x grid-padding-x">
           <div class="cell medium-auto text-center medium-text-left">
             <p class="credits__text">&copy; 2026 Safe Harbours. All Rights Reserved.</p>
-          </div>
-          <div class="cell medium-shrink text-center medium-text-right">
-            <p class="credits__text">Web Design by <a href={backlink} target="_blank" rel="noopener nofollow" title="Digital Marketing & Web Design Company">NVISION</a></p>
           </div>
         </div>
       </div>

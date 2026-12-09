@@ -4,7 +4,7 @@
 
 > **STATUS: LIVE.** `/admin` and `/api/admin` are protected by two Cloudflare
 > Access apps ("Safe Harbours CMS (admin)" + "(admin API)") sharing one Allow
-> policy: `christopher.wilson@safeharbours.ca` + the `nvision.co` email domain.
+> policy: the owner's address + the `nvision.co` email domain.
 > Login is email one-time-PIN; team domain `safeharbours.cloudflareaccess.com`.
 > The Worker verifies the Access JWT (header on admin paths, `CF_Authorization`
 > cookie elsewhere e.g. draft preview). Secrets `CF_ACCESS_TEAM_DOMAIN` +

@@ -1,8 +1,9 @@
 # Moving the site off WordPress
 
-Status: **plan agreed with the owner on 2026-12-08; work in progress.** The live
-site (www.safeharbours.ca) is still WordPress. This plan is how the site in this
-repository takes over everything WordPress does.
+Status: **done; live since 2026-12-09.** www.safeharbours.ca serves the site in
+this repository (see "Go-live" below). WordPress stays at WP Engine, unused, as the
+way back until it is retired. This plan is how the site took over everything
+WordPress did.
 
 ## What the owner asked for
 
@@ -219,17 +220,22 @@ Engine serves a valid certificate for `www`.
 - `/admin` and `/api/admin` ask for the editors' sign-in;
 - the Worker's logs show no errors;
 - FileDrop accepted a signed test enquiry made with the website's key (201). The spam check rightly stops an automated browser, so the contact form itself waits for a person to try it.
+- Editor sign-in on `www.safeharbours.ca/admin` works (owner, 2026-12-09: "Admin works").
+
+**After the switch (2026-12-09):** the footer's credit and link to the former
+agency are removed (owner: "Remove it").
 
 **Still to do:**
 - Bare `safeharbours.ca`: it still goes to WP Engine, which redirects to `www`.
-  Before WordPress is retired, proxy it and add a Cloudflare redirect rule to
-  `https://www.safeharbours.ca`, keeping the path. The deploy key can't manage
-  redirect rules.
+  The owner adds the Cloudflare redirect rule in the dashboard (2026-12-09:
+  "You do it in the dashboard"), because the deploy key can't manage redirect
+  rules: `http*://safeharbours.ca/*` to `https://www.safeharbours.ca/${2}`, 301,
+  keeping the query string. Then the bare address's DNS records are proxied, so
+  the rule takes effect. Done before WordPress is retired.
 - Google Search Console: submit `/sitemap.xml` for the new site.
 - Retire WordPress at WP Engine 30 days after the switch.
 - `FILEDROP_JOB_APPLICATIONS=on` once FileDrop takes job applicants, and `HR_TO`.
 - FileDrop's Recruitment role for whoever handles enquiries (the owner gives it).
-- The footer still credits the former agency ("Web Design by ..."), as WordPress did.
 
 ## To do outside this repository
 
