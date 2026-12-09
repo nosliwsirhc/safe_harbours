@@ -8,6 +8,7 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { isAuthed } from '../../../lib/admin';
 import { listAdminArticlesStrict, hasUnpublishedChanges, getArticleForEditing, type AdminArticle, type Article } from '../../../lib/articles';
 import { notLoaded } from '../../../lib/admin-load-error';
+import { isoDate } from '../../../lib/dates';
 import '../../../styles/admin-editor.css';
 
 if (!(await isAuthed(Astro.request))) return Astro.redirect('/admin/login');
@@ -30,7 +31,7 @@ if (!article) return Astro.redirect('/admin/articles');
 const others = all.filter((a) => a.slug !== slug);
 const categories = [...new Set(all.map((a) => a.category).filter(Boolean))].sort();
 const unpublished = await hasUnpublishedChanges(slug);
-const dateStr = Number.isNaN(article.date.getTime()) ? '' : article.date.toISOString().slice(0, 10);
+const dateStr = isoDate(article.date);
 const previewSrc = `/resources/${slug}?preview=1`;
 ---
 <AdminLayout title={`Editing ${article.title}`} active="articles">

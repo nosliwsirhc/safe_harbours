@@ -57,7 +57,7 @@ describe('the sitemap', () => {
   });
 
   it('escapes an address for XML', () => {
-    const xml = sitemapXml({ staticFiles: [], campaignPages: [], articles: [{ slug: 'a&b<c>', date: new Date('2026-01-01') }] });
-    expect(locs(xml)).toEqual([`${ORIGIN}/resources/a&amp;b&lt;c&gt;`]);
+    const xml = sitemapXml({ staticFiles: [], campaignPages: [], articles: [{ slug: `a&b<c>"d'`, date: new Date('2026-01-01') }] });
+    expect(locs(xml)).toEqual([`${ORIGIN}/resources/a&amp;b&lt;c&gt;&quot;d&apos;`]);
   });
 });

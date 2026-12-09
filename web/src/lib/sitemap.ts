@@ -4,6 +4,7 @@
 import { escapeUTF8 } from 'entities';
 import { site } from '../data/site';
 import type { Article } from './articles';
+import { isoDate } from './dates';
 import { isReservedSlug } from './reserved-slugs';
 
 const origin = site.url.replace(/\/$/, '');
@@ -23,13 +24,6 @@ export function staticPagePath(file: string): string | null {
   return `/${p}`;
 }
 
-/** A valid date as 'YYYY-MM-DD', anything else as null (then lastmod is left out). */
-function isoDate(value: Date | string | null | undefined): string | null {
-  if (value == null) return null;
-  const d = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
-}
-
 export interface SitemapInput {
   /** The page files under src/pages, as Vite's glob names them. */
   staticFiles: string[];
@@ -39,7 +33,8 @@ export interface SitemapInput {
 }
 
 export function sitemapXml({ staticFiles, campaignPages, articles }: SitemapInput): string {
-  const entries: { loc: string; lastmod?: string | null }[] = [
+  // lastmod is left out when an article's date is invalid (isoDate gives '').
+  const entries: { loc: string; lastmod?: string }[] = [
     ...staticFiles
       .map(staticPagePath)
       .filter((p): p is string => p !== null)

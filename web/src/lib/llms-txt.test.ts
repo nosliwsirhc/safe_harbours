@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JOB_KIND } from './job-pages';
 import { llmsItem, llmsTxt } from './llms-txt';
+import { staticPagePath } from './sitemap';
 
 const ORIGIN = 'https://www.safeharbours.ca';
 const TODAY = '2026-12-09';
@@ -24,6 +25,20 @@ describe('llms.txt', () => {
     expect(txt).toContain(`- [Home](${ORIGIN}/): `);
     expect(txt).toContain(`- [Sitemap](${ORIGIN}/sitemap.xml)`);
     expect(txt.endsWith('\n')).toBe(true);
+  });
+
+  it('links its main pages to pages the site really has', () => {
+    const real = new Set(Object.keys(import.meta.glob('../pages/**/*.astro')).map((f) => staticPagePath(f.replace('../pages/', './'))));
+    const main = llmsTxt({ articles: [], jobPages: [], today: TODAY }).split('## Main pages\n\n')[1].split('\n\n')[0].split('\n');
+    expect(main.length).toBeGreaterThan(5);
+    for (const line of main) {
+      const path = /\]\(https:\/\/www\.safeharbours\.ca([^)]*)\)/.exec(line)?.[1];
+      expect(real.has(path === '/' ? '/' : path ?? null), line).toBe(true);
+    }
+  });
+
+  it('puts an address-safe slug in each link', () => {
+    expect(llmsTxt({ articles: [article('a b', 'Odd slug')], jobPages: [], today: TODAY })).toContain(`- [Odd slug](${ORIGIN}/resources/a%20b)`);
   });
 
   it('leaves out a section with nothing in it', () => {

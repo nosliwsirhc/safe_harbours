@@ -3,6 +3,7 @@
 // pages read 'published'; the admin writes/reads 'draft' and Publish copies
 // draft → published. The public pages' reads are wrapped so a page can never
 // 500; the `…Strict` reads, the writes and the delete report a failure.
+import { isoDate } from './dates';
 import { db, requireDb } from './db';
 
 export type State = 'draft' | 'published';
@@ -71,10 +72,6 @@ function toArticle(r: Row): Article {
     featured: r.featured === 1,
     body: r.body,
   };
-}
-
-function isoDate(d: Date): string {
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
 }
 
 /** All articles in a state, off-index ones last, otherwise by index order. */
