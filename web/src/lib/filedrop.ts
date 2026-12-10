@@ -120,10 +120,13 @@ function fileDropUrl(): string | Failure {
 
 const MAKE_A_CODE = "In FileDrop, an administrator makes one in Settings › Website Connections (\"Connect a Website\", the Safe Harbours agency); set it as FILEDROP_CONNECTION_CODE on the Worker.";
 
-/** The website's connection code (`web_` and 43 more characters), or why it can't be used. Never logged. */
+/**
+ * The website's connection code, or why it can't be used. Never logged. FileDrop
+ * makes it as `web_` and 32 random bytes in unpadded base64url (43 characters).
+ */
 function connectionCode(): string | Failure {
   const code = workerSetting('FILEDROP_CONNECTION_CODE');
-  if (/^web_[\x21-\x7e]{43}$/.test(code)) return code;
+  if (/^web_[A-Za-z0-9_-]{43}$/.test(code)) return code;
   return { reason: 'FILEDROP_CONNECTION_CODE on the website is not a FileDrop connection code (web_ and 43 more characters).', todo: MAKE_A_CODE };
 }
 

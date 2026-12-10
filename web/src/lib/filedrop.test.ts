@@ -180,14 +180,19 @@ describe('an enquiry to FileDrop', () => {
     const alert = String(alerts(calls)[0].body);
     expect(alert).toContain('Website Connections');
     expect(alert).not.toContain(CODE);
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(CODE);
   });
 
   it('sends nothing to FileDrop, and alerts the team, when the code is not a connection code', async () => {
-    env.FILEDROP_CONNECTION_CODE = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
-    const calls = stand([]);
-    await enquire();
-    expect(posts(calls)).toHaveLength(0);
-    expect(String(alerts(calls)[0]?.body)).toContain('FILEDROP_CONNECTION_CODE');
+    for (const wrong of ['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', CODE.slice(0, -1), `${CODE}x`, `${CODE.slice(0, -1)}+`]) {
+      env.FILEDROP_CONNECTION_CODE = wrong;
+      const calls = stand([]);
+      await enquire();
+      expect(posts(calls), wrong).toHaveLength(0);
+      const alert = String(alerts(calls)[0]?.body);
+      expect(alert).toContain('FILEDROP_CONNECTION_CODE');
+      expect(alert).not.toContain(wrong);
+    }
   });
 
   it('does nothing until a code is set', async () => {
