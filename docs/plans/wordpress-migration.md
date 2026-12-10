@@ -47,7 +47,7 @@ flowchart LR
   subgraph Forms["2. Forms: every day"]
     V[Visitor] --> SC[Spam check]
     SC --> EM[Email to the team]
-    SC --> FD[(FileDrop: signed copy, off until a key is set)]
+    SC --> FD[(FileDrop: a copy, off until its connection code is set)]
     SC --> NL[(Resend contact list: newsletter)]
   end
   subgraph Addresses["3. Old addresses"]
@@ -59,14 +59,15 @@ flowchart LR
 ```
 
 The website keeps no copy of a form entry. An enquiry goes out by email, which
-stays as the safety net, and as a signed post to FileDrop.
+stays as the safety net, and as a post to FileDrop.
 
 ### FileDrop
 
 The hand-off rules are written down in FileDrop's own plan for website
-enquiries. Each website that posts to it gets its own key, and the key decides
-whose enquiry it is. The post stays off until FileDrop is built and the
-owner sets the key as a Worker secret. FileDrop, not this site, imports the old
+enquiries. Each website that posts to it sends its own connection code, which an
+administrator makes in FileDrop's Settings › Website Connections; the code decides
+whose enquiry it is (until 2026-12-10 it was a signing key). The post stays off
+until the code is set as the Worker secret `FILEDROP_CONNECTION_CODE`. FileDrop, not this site, imports the old
 WordPress entries.
 
 ## The owner's decisions

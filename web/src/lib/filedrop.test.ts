@@ -6,10 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { env } from '../../test/cloudflare-workers';
 import { forwardApplicationToFileDrop, forwardToFileDrop } from './filedrop';
 import { RESUME_TYPES, type Applicant } from './job-application';
-import { importWebhookKey, signWebhook } from './webhook-signature';
 
-// The Standard Webhooks specification's example key.
-const KEY = 'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw';
+// A made-up connection code in FileDrop's form: web_ and 43 more characters.
+const CODE = `web_${'Ab3-_x'.repeat(7)}Q`;
 const FILEDROP = 'https://filedrop.example/api/website/enquiries';
 const BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
 
@@ -68,7 +67,7 @@ const bodyOf = (c: Call) => JSON.parse(c.body as string) as { type: string; data
 
 beforeEach(() => {
   for (const k of Object.keys(env)) Reflect.deleteProperty(env, k);
-  Object.assign(env, { FILEDROP_URL: 'https://filedrop.example', FILEDROP_ENQUIRY_KEY: KEY, FILEDROP_JOB_APPLICATIONS: 'on', RESEND_TOKEN: 're_test', HR_TO: 'hr@example.org', CONTACT_TO: 'team@example.org' });
+  Object.assign(env, { FILEDROP_URL: 'https://filedrop.example', FILEDROP_CONNECTION_CODE: CODE, FILEDROP_JOB_APPLICATIONS: 'on', RESEND_TOKEN: 're_test', HR_TO: 'hr@example.org', CONTACT_TO: 'team@example.org' });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -77,13 +76,15 @@ afterEach(() => {
 });
 
 describe('a job application to FileDrop', () => {
-  it('posts it signed, then uploads the exact résumé with the headers FileDrop gave (but the length, which the runtime sets)', async () => {
+  it('posts it with the connection code, then uploads the exact résumé with the headers FileDrop gave (but the length, which the runtime sets)', async () => {
     const calls = stand([() => answer(201, { id: 'a1', resume: upload(1) }), () => new Response('', { status: 200 })]);
     await apply();
     const [post] = posts(calls);
     expect(bodyOf(post)).toMatchObject({ type: 'enquiry.job_application', data: { first: 'Sam', job: { title: 'Child and Youth Worker', url: 'https://www.example.org/careers/child-and-youth-worker' }, resume: { fileName: 'cv.pdf' } } });
-    const key = await importWebhookKey(KEY);
-    expect(post.headers['webhook-signature']).toBe(await signWebhook(key, post.headers['webhook-id'], Number(post.headers['webhook-timestamp']), post.body as string));
+    expect(post.headers.authorization).toBe(`Bearer ${CODE}`);
+    expect(post.headers['webhook-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(post.headers).not.toHaveProperty('webhook-signature');
+    expect(post.headers).not.toHaveProperty('webhook-timestamp');
     expect(puts(calls)).toHaveLength(1);
     expect(puts(calls)[0]).toMatchObject({ url: 'https://bucket.example/u1', headers: { 'content-type': RESUME_TYPES.pdf, 'x-amz-checksum-sha256': 'abc=' }, body: BYTES });
     expect(puts(calls)[0].headers).not.toHaveProperty('content-length');
@@ -148,17 +149,62 @@ describe('a job application to FileDrop', () => {
   });
 });
 
+/** Send an enquiry and wait for the background work to finish. */
+async function enquire(): Promise<void> {
+  let work: Promise<unknown> = Promise.resolve();
+  forwardToFileDrop(
+    (w) => { work = w; },
+    { first: 'Sam', last: 'Lee', email: 'sam@example.org', phone: '', region: '', role: 'Website contact', message: 'Hi', screening: { crimeConviction: null, childWelfareInvestigation: null, substanceUse: null, smoking: null } },
+    'The enquiry',
+    Promise.resolve(true),
+  );
+  await work;
+}
+
 describe('an enquiry to FileDrop', () => {
+  it('posts it with the connection code and an id, and no signature', async () => {
+    const calls = stand([() => answer(201, { id: 'e1' })]);
+    await enquire();
+    const [post] = posts(calls);
+    expect(post.headers.authorization).toBe(`Bearer ${CODE}`);
+    expect(post.headers['webhook-id']).toMatch(/^[0-9a-f-]{36}$/);
+    expect(Object.keys(post.headers).filter((h) => h.startsWith('webhook-'))).toEqual(['webhook-id']);
+    expect(alerts(calls)).toHaveLength(0);
+  });
+
+  it('does not retry a refused code, and alerts the team without the code in it', async () => {
+    const calls = stand([() => answer(401, { code: 'unauthorized' })]);
+    await enquire();
+    expect(posts(calls)).toHaveLength(1);
+    expect(alerts(calls)).toHaveLength(1);
+    const alert = String(alerts(calls)[0].body);
+    expect(alert).toContain('Website Connections');
+    expect(alert).not.toContain(CODE);
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(CODE);
+  });
+
+  it('sends nothing to FileDrop, and alerts the team, when the code is not a connection code', async () => {
+    for (const wrong of ['whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw', CODE.slice(0, -1), `${CODE}x`, `${CODE.slice(0, -1)}+`]) {
+      env.FILEDROP_CONNECTION_CODE = wrong;
+      const calls = stand([]);
+      await enquire();
+      expect(posts(calls), wrong).toHaveLength(0);
+      const alert = String(alerts(calls)[0]?.body);
+      expect(alert).toContain('FILEDROP_CONNECTION_CODE');
+      expect(alert).not.toContain(wrong);
+    }
+  });
+
+  it('does nothing until a code is set', async () => {
+    Reflect.deleteProperty(env, 'FILEDROP_CONNECTION_CODE');
+    const calls = stand([]);
+    await enquire();
+    expect(calls).toHaveLength(0);
+  });
+
   it('retries a FileDrop that is briefly down with the same id, and sends no résumé step', async () => {
     const calls = stand([() => answer(503, { code: 'unavailable' }), () => answer(201, { id: 'e1' })]);
-    let work: Promise<unknown> = Promise.resolve();
-    forwardToFileDrop(
-      (w) => { work = w; },
-      { first: 'Sam', last: 'Lee', email: 'sam@example.org', phone: '', region: '', role: 'Website contact', message: 'Hi', screening: { crimeConviction: null, childWelfareInvestigation: null, substanceUse: null, smoking: null } },
-      'The enquiry',
-      Promise.resolve(true),
-    );
-    await work;
+    await enquire();
     expect(posts(calls)).toHaveLength(2);
     expect(posts(calls)[1].headers['webhook-id']).toBe(posts(calls)[0].headers['webhook-id']);
     expect(bodyOf(posts(calls)[1]).type).toBe('enquiry.contact');

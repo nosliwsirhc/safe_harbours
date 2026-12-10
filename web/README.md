@@ -157,10 +157,10 @@ Both are `prerender = false` (run on the Worker), read env via
      (default `info@safeharbours.ca`), `reply_to` the sender, subject prefixed
      with the inquiry category. The foster-parent form's city and its four
      screening answers are in the email. **At the same time, whether or not the
-     email goes,** a signed copy goes to FileDrop in the background (`src/lib/filedrop.ts`,
+     email goes,** a copy goes to FileDrop in the background (`src/lib/filedrop.ts`,
      the format in `src/lib/enquiry.ts`): `enquiry.foster_parent` for the
      foster-parent form, `enquiry.contact` for the others. It is off until
-     `FILEDROP_ENQUIRY_KEY` is set. FileDrop's 5xx answers and network failures
+     `FILEDROP_CONNECTION_CODE` is set. FileDrop's 5xx answers and network failures
      are retried with the same id (it files each id once); if FileDrop never
      takes it, an alert with the enquiry goes to `ALERT_TO` (or `CONTACT_TO`).
      A screening answer of "yes" turns nobody away (owner, 2026-12-08).
@@ -182,8 +182,10 @@ automated browsers by design — test form submission as a real human, not headl
 - **Worker secrets:** `RESEND_TOKEN` (the endpoints also accept it under the name
   `RESEND_API_KEY`), `TURNSTILE_SECRET_KEY`, optional
   `CONTACT_TO` / `CONTACT_FROM`. For the copy to FileDrop: `FILEDROP_URL`
-  (FileDrop's address, no path) and `FILEDROP_ENQUIRY_KEY` (the `whsec_…` key
-  FileDrop gives this website; it alone tells FileDrop whose enquiry it is),
+  (FileDrop's address, no path) and `FILEDROP_CONNECTION_CODE` (the `web_…`
+  connection code a FileDrop administrator makes in Settings › Website
+  Connections for the Safe Harbours agency; it alone tells FileDrop whose enquiry
+  it is, and revoking it there stops the copies),
   optional `ALERT_TO`. For job applications: `HR_TO` (where they go, with the
   résumé; unset, `CONTACT_TO`) and `FILEDROP_JOB_APPLICATIONS=on`, set only once
   FileDrop's job applicants are live (before that FileDrop refuses every
@@ -311,8 +313,8 @@ runs `.github/workflows/deploy.yml`: `npm ci --ignore-scripts`,
   `CLOUDFLARE_ACCOUNT_ID`, `PUBLIC_TURNSTILE_SITE_KEY`.
 - **Worker secrets** (`npx wrangler secret put …`): `RESEND_TOKEN`,
   `TURNSTILE_SECRET_KEY`; optional `CONTACT_TO`, `CONTACT_FROM`; for the copy of
-  each enquiry to FileDrop `FILEDROP_URL` and `FILEDROP_ENQUIRY_KEY` (set both, or
-  neither: a key without an address sends an alert on every enquiry), optional
+  each enquiry to FileDrop `FILEDROP_URL` and `FILEDROP_CONNECTION_CODE` (set both, or
+  neither: a code without an address sends an alert on every enquiry), optional
   `ALERT_TO`; for job applications `HR_TO` and, once FileDrop's job applicants
   are live, `FILEDROP_JOB_APPLICATIONS=on`; for the editing console `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`; optional `CF_PURGE_TOKEN`
   and `CF_ZONE_ID` for a global cache purge on publish. Leave `ADMIN_TOKEN` unset
